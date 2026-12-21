@@ -24,6 +24,24 @@ let S, t, env, today, getLogs, shiftFor, applyTax, liveGross, autoGross,
 const bind = ctx => ({ S, t, env, today, getLogs, shiftFor, applyTax, liveGross,
     autoGross, switchTab, openDayModal, openAllShifts } = ctx);
 
+function salaryCard(amount=null,count=0){
+  return `<div class="ov-stat4-card ov-stat4-card--purple">
+    <div class="ov-stat4-header">
+      <div class="ov-stat4-icon ov-stat4-icon--purple"><i class="fa-solid fa-chart-line"></i></div>
+      <div class="ov-stat4-header-text">
+        <span class="ov-stat4-label">${t('ovAvgSalary')}</span>
+        <span class="ov-stat4-header-sub">${t('net')}</span>
+      </div>
+    </div>
+    <div class="ov-stat4-val">${amount??'—'}</div>
+    <div class="ov-stat4-foot">
+      ${count
+        ? `<span class="ov-stat4-badge ov-salary-months"><i class="fa-solid fa-calendar-days"></i> ${t('ovSalaryMonths',count)}</span>`
+        : `<span class="ov-stat4-secondary ov-salary-hint">${t('ovSalaryHint')}</span>`}
+    </div>
+  </div>`;
+}
+
 export function buildOverview(ctx){
   bind(ctx);
   const logs=getLogs(),todayStr=today();
@@ -38,7 +56,7 @@ export function buildOverview(ctx){
   const D=computeOverviewData(env,{nowDate:new Date(),todayStr,targetHrs:S.targetHrs});
   const {monthData,months,curYM,curData,curBaseNet,projection,projectionLow,projectionHigh,
     bestMonthYM,soleBestMonth,allTimeTopDay,target,hrsWorked,hrsRemaining,hrsProgress,
-    avgPerDay,avgHrsPerDay,avgDeltaPct,bestMonthDeltaPct,bestMonthHrs,bestMonthDays,
+    avgSalary,salaryMonthCount,bestMonthDeltaPct,bestMonthHrs,bestMonthDays,
     bestDayHrs,bestDayAbovePct}=D;
   const chartMonths=D.chart.months, chartValues=D.chart.values;
 
@@ -126,7 +144,7 @@ export function buildOverview(ctx){
   if(ovEnter) _ovEntranceDone=true;
   // Signature of everything the count-ups display — initOverviewMotion() uses
   // it to tell "same data re-rendered" (snap, no motion) from "data changed".
-  const ovSig=[curYM,projection,curData.net,curData.overtimeNet,curData.days,hrsWorked,hrsProgress,avgPerDay,
+  const ovSig=[curYM,projection,curData.net,curData.overtimeNet,curData.days,hrsWorked,hrsProgress,avgSalary,salaryMonthCount,
     bestMonthYM?monthData[bestMonthYM].net:0,allTimeTopDay?allTimeTopDay.net:0,hrsRemaining.toFixed(1)].join('|');
 
   // Animated-number span: renders the FINAL formatted value (so no-JS, reduced
@@ -225,21 +243,7 @@ export function buildOverview(ctx){
         </div>
       </div>
 
-      <!-- Avg Per Day -->
-      <div class="ov-stat4-card ov-stat4-card--purple">
-        <div class="ov-stat4-header">
-          <div class="ov-stat4-icon ov-stat4-icon--purple"><i class="fa-solid fa-chart-line"></i></div>
-          <div class="ov-stat4-header-text">
-            <span class="ov-stat4-label">${t('ovAvgPerDay')}</span>
-            <span class="ov-stat4-header-sub">${fmtYM(curYM)}</span>
-          </div>
-        </div>
-        <div class="ov-stat4-val ov-stat4-val--white">${ovNum('avg',avgPerDay,{pre:'₩',delay:330})}</div>
-        <div class="ov-stat4-foot ov-stat4-foot--stack">
-          <div class="ov-stat4-secondary">${avgHrsPerDay}${t('hoursUnit')} ${t('hoursWorked').toLowerCase()}</div>
-          ${deltaChip(avgDeltaPct,t('ovVsLastMonth'))}
-        </div>
-      </div>
+      ${salaryCard(avgSalary===null?null:ovNum('salary',avgSalary,{pre:'₩',delay:330}),salaryMonthCount)}
 
       <!-- Best Month -->
       <div class="ov-stat4-card${bestMonthYM?'':' ov-stat4-card--empty'} ov-stat4-card--gold">
@@ -473,21 +477,7 @@ function buildOverviewEmpty(){
             </div>
           </div>
 
-          <!-- Avg Per Day -->
-          <div class="ov-stat4-card ov-stat4-card--purple">
-            <div class="ov-stat4-header">
-              <div class="ov-stat4-icon ov-stat4-icon--purple"><i class="fa-solid fa-chart-line"></i></div>
-              <div class="ov-stat4-header-text">
-                <span class="ov-stat4-label">${t('ovAvgPerDay')}</span>
-                <span class="ov-stat4-header-sub">${sampleMonth}</span>
-              </div>
-            </div>
-            <div class="ov-stat4-val ov-stat4-val--white">${sk('96px','22px')}</div>
-            <div class="ov-stat4-foot ov-stat4-foot--stack">
-              <div class="ov-stat4-secondary">7.9${hu} ${t('hoursWorked').toLowerCase()}</div>
-              <div class="ov-stat4-delta ov-stat4-delta--up">▲ 6% ${t('ovVsLastMonth')}</div>
-            </div>
-          </div>
+          ${salaryCard()}
 
           <!-- Best Month -->
           <div class="ov-stat4-card ov-stat4-card--gold">

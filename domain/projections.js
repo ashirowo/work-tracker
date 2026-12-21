@@ -21,7 +21,7 @@
 // trailing return object.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { pad, mkds, pd } from '../core/dates.js';
+import { pad, mkds, pd, isSat, isSun } from '../core/dates.js';
 import { isZeroDay } from './log-entries.js';
 import { liveGrossIn, autoEffIn, baseEffForIn, bucketKeysIn, bucketForIn, bucketDeterministicEffIn } from './earnings.js';
 
@@ -278,26 +278,26 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
   );
   const hrsRemaining=Math.max(0,target-hrsWorked);
   const hrsProgress=Math.min(100,Math.round((hrsWorked/target)*100));
-  const avgPerDay=curData.days>0?Math.round(curData.net/curData.days):0;
-  const avgHrsPerDay=curData.days>0?+(hrsWorked/curData.days).toFixed(1):0;
-  const daysInMonth=new Date(curY,curMo+1,0).getDate();
-
-  const tmRingPct=hrsProgress;
-  const avgRingPct=daysInMonth>0?Math.min(100,Math.round((avgHrsPerDay/(target/daysInMonth))*100)):0;
-
-  // ── Anchor data for the 4 stat cards ────────────────────────────────────────
-  // Each card gets a real, meaningful bottom line (not decoration) so all four
-  // share the Hours-Worked card's complete top-to-bottom structure.
-
-  // Avg Per Day: month-over-month change in average net/day.
-  const _avgPrevIdx=months.indexOf(curYM)-1;
-  const _prevMonth=_avgPrevIdx>=0?monthData[months[_avgPrevIdx]]:null;
-  const _prevAvg=_prevMonth&&_prevMonth.days>0?Math.round(_prevMonth.net/_prevMonth.days):0;
-  const avgDeltaPct=(_prevAvg>0&&avgPerDay>0)?((avgPerDay-_prevAvg)/_prevAvg*100):null;
+  // Use explicit logs (including days off) to infer when tracking began.
+  // Automatic credits still contribute to net pay, but cannot establish a start.
+  const salaryMonths=months.filter(ym=>ym<curYM);
+  const first=salaryMonths[0];
+  if(first){
+    for(let day=1;day<=31;day++){
+      const ds=first+'-'+pad(day);
+      if(logs[ds]) break;
+      if(!isSat(ds)&&!isSun(ds)&&!env.isHol(ds)){
+        salaryMonths.shift();
+        break;
+      }
+    }
+  }
+  const avgSalary=salaryMonths.length
+    ? Math.round(salaryMonths.reduce((sum,ym)=>sum+monthData[ym].net,0)/salaryMonths.length)
+    : null;
 
   // Best Month: how much the best past month beats the runner-up, plus the
-  // hours/days that actually produced it — same "show your work" treatment
-  // the Hours Worked and Avg Per Day cards already get.
+  // hours/days that actually produced it.
   let bestMonthDeltaPct=null;
   if(pastBestYM){
     const _bestNet=monthData[pastBestYM].net;
@@ -326,8 +326,8 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
     bestMonthYM, pastBestYM, soleBestMonth, allTimeTopDay,
     chart: { months: chartMonths, values: chartValues },
     target, remaining, hrsWorked, hrsRemaining, hrsProgress,
-    avgPerDay, avgHrsPerDay, daysInMonth, tmRingPct, avgRingPct,
-    avgDeltaPct, bestMonthDeltaPct, bestMonthHrs, bestMonthDays,
+    avgSalary, salaryMonthCount:salaryMonths.length,
+    bestMonthDeltaPct, bestMonthHrs, bestMonthDays,
     bestDayHrs, bestDayAbovePct,
   };
 }

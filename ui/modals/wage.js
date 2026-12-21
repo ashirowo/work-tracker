@@ -39,6 +39,7 @@ export function buildWageModal(ctx){
     </div>`;
     document.querySelectorAll('#wage-modal-ov').forEach(el=>el.remove());
     document.body.appendChild(ov);
+    attachSheetGestures(ov, () => closeWageModal());
     ov.addEventListener('click',e=>{if(e.target.id==='wage-modal-ov')closeWageModal();});
     document.getElementById('wm-cancel').addEventListener('click',()=>closeWageModal());
     document.getElementById('wm-delete').addEventListener('click',()=>{

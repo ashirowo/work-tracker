@@ -9,26 +9,18 @@ export function animateModalClose(selector, callback) {
   const overlays = document.querySelectorAll(selector);
   if (!overlays.length) { callback(); return; }
   overlays.forEach(el => el.classList.add('closing'));
-  // Wait for the exit animation that is ACTUALLY in effect instead of a fixed
-  // 190ms. Below 540px the panel now slides out over --dur-slow (320ms, to
-  // match the date-range sheet); above it the centered dialog still uses
-  // --dur-base. The old constant removed the node partway through the longer
-  // slide, so the sheet vanished mid-flight instead of finishing.
-  // Reduced motion sets animation:none, which reads as 0 and closes at once.
-  let ms = 0;
+  // Wait for the actual slide and backdrop fade, or desktop keyframes.
+  // A reversed transition may finish early and reduced motion may skip it.
+  const exits = [];
   overlays.forEach(el => {
-    [el, el.querySelector('.modal')].forEach(n => {
-      if(!n) return;
-      const cs = getComputedStyle(n);
-      const dur = parseFloat(cs.animationDuration) || 0;
-      const delay = parseFloat(cs.animationDelay) || 0;
-      ms = Math.max(ms, (dur + delay) * 1000);
-    });
+    for(const node of [el, el.querySelector('.modal'), el.querySelector('.sheet-backdrop')]){
+      if(node) exits.push(...node.getAnimations().map(animation => animation.finished));
+    }
   });
-  setTimeout(() => {
+  Promise.allSettled(exits).then(() => {
     overlays.forEach(el => el.remove());
     callback();
-  }, Math.round(ms) + 30);
+  });
 }
 
 export const escHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

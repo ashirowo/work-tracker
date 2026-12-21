@@ -114,12 +114,7 @@
      reference implementation for how a sheet on this app should look and move.
      Every mobile modal reads these instead of carrying its own numbers; see
      the MOBILE BOTTOM SHEET SYSTEM section. Change a value here and every
-     sheet follows.
-
-     Surfaces are deliberately NOT tokenised: .sexp-bs is a flat #13162a, while
-     the .modal family is glass (translucent + backdrop-filter). The glass is
-     part of this app's identity and is kept — only geometry, spacing, motion
-     and behaviour are unified. */
+     sheet follows. Desktop dialogs retain their glass surface. */
   --sheet-radius:24px;            /* top corners; == --radius-2xl */
   /* 85 is the reference's number. dvh rather than its vh: on mobile Safari vh
      counts the collapsing URL bar, so a bottom-anchored sheet can sit under
@@ -129,6 +124,7 @@
   --sheet-scrim:0.55;             /* backdrop alpha at rest */
   --sheet-dur:var(--dur-slow);    /* 320ms — open, close and settle */
   --sheet-ease:var(--ease-standard);
+  --sheet-bg:#13162a;
   --sheet-shadow:0 -4px 40px rgba(0,0,0,0.6);
   --sheet-handle-hit:-12px -24px;  /* ::before inset — the handle's real touch area */
   /* Handle: 36x4 pill, 10px below the sheet's top edge. */
@@ -354,6 +350,7 @@
   /* Sheet surface treatment, light. The geometry/motion --sheet-* tokens are
      theme-independent and stay in :root; only these two are re-stated, using
      the values .sexp-bs already had for light. */
+  --sheet-bg:#f4f6fc;
   --sheet-shadow:0 -4px 40px rgba(40,60,120,0.18);
   --sheet-handle-bg:rgba(0,0,0,0.15);
 }
@@ -5088,12 +5085,10 @@ body.modal-open .hdr-mini{pointer-events:none;}
    EXPORT CARD — chips, format tiles, range control, month/language menus
    ══════════════════════════════════════════════════════════════════════════ */
 
-/* The reference sheet. Its geometry and motion now come from the --sheet-*
-   tokens so it and the .modal family below cannot drift apart; only its flat
-   surface is its own (the .modal family keeps its glass). */
+/* Date range shares the mobile dialog surface and motion. */
 .sexp-bs{
   position:fixed;bottom:0;left:0;right:0;
-  background:#13162a;
+  background:var(--sheet-bg);
   border-radius:var(--sheet-radius) var(--sheet-radius) 0 0;
   padding:0 0 env(safe-area-inset-bottom,0px);
   transform:translateY(100%);
@@ -5106,11 +5101,6 @@ body.modal-open .hdr-mini{pointer-events:none;}
 
 /* Open state — must stay AFTER .sexp-bs above; see the note at .sexp-bs-handle. */
 .sexp-bs--open{transform:translateY(0);}
-
-[data-theme="light"] .sexp-bs{
-  background:#f4f6fc;
-  box-shadow:var(--sheet-shadow);
-}
 
 /* ── Responsive visibility: desktop vs mobile export UI ── */
 .sexp-mobile-only{ display:none; }
@@ -9948,62 +9938,55 @@ tr.wage-row--editing td{background:var(--primary-glow);}
    dialog already uses.
    ══════════════════════════════════════════════════════════════════════════ */
 
+.sheet-backdrop{display:none;}
 @media (max-width:540px){
-  .modal-overlay{
+  /* Only the backdrop fades. The panel stays opaque throughout the slide. */
+  .modal-overlay,
+  .modal-overlay.closing{
     align-items:flex-end;
-    justify-content:stretch;
     padding:0;
+    background:transparent;
+    backdrop-filter:none;
+    -webkit-backdrop-filter:none;
+    animation:none;
   }
+  .modal-overlay > .sheet-backdrop{
+    display:block;
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    background:rgba(0,0,0,var(--sheet-scrim));
+    opacity:0;
+    transition:opacity var(--sheet-dur) ease;
+  }
+  .modal-overlay.sheet-open:not(.closing) > .sheet-backdrop{opacity:1;}
 
-  /* THE sheet frame. Every mobile dialog is this box; the per-modal classes
-     below only contribute surface (glass) and content. All geometry, motion
-     and safe-area handling is inherited from the --sheet-* tokens, which are
-     the date-range sheet's own numbers. */
-  .modal{
+  .modal-overlay .modal,
+  .modal-overlay.closing .modal,
+  [data-theme="light"] .modal-overlay .modal{
     position:relative;
     width:100%;
     max-width:none;
     max-height:var(--sheet-max-h);
     border-radius:var(--sheet-radius) var(--sheet-radius) 0 0;
-    border-bottom:none;
-    border-left:none;
-    border-right:none;
-    /* Matches .sexp-bs: the safe-area inset is the sheet's ONLY bottom padding
-       and the inner regions own their own spacing. This used to add a
-       --space-4 on top, which is why sheets with a padded footer sat lower
-       than the date-range sheet. */
-    padding-bottom:env(safe-area-inset-bottom,0px);
-    box-shadow:var(--sheet-shadow),inset 0 1px 0 rgba(255,255,255,0.07);
+    border:0;
+    padding:0 0 env(safe-area-inset-bottom,0px);
+    background:var(--sheet-bg);
+    box-shadow:var(--sheet-shadow);
+    backdrop-filter:none;
+    -webkit-backdrop-filter:none;
     display:flex;
     flex-direction:column;
     overflow:hidden;
-    animation:sheet-in var(--sheet-dur) var(--sheet-ease) both;
-    /* Driven by the drag gesture; see attachSheetGestures in ui/motion.js. */
+    animation:none;
+    transform:translateY(100%);
+    transition:transform var(--sheet-dur) var(--sheet-ease);
     touch-action:pan-y;
   }
-
-  /* Once the entrance has played, retire it permanently.
-     .sheet-dragging and .sheet-settling both set animation:none; removing
-     either flipped the animation property back to `sheet-in`, which the browser
-     starts as a BRAND NEW animation — so settling back from a small swipe threw
-     the panel off-screen (translateY(100%), the entrance's first keyframe) and
-     slid it up again. Measured: ty jumped 50 -> 773 the frame .sheet-settling
-     came off. This rule keeps the property at `none` from then on, so those
-     classes can no longer resurrect it.
-     .modal-overlay.closing .modal (0,3,0) still outranks this (0,2,0), so the
-     exit animation is unaffected.
-
-     The explicit translateY(0) is load-bearing: dropping the animation would
-     otherwise let `transform` fall back to `none`, and none vs translateY(0)
-     are not equivalent to the compositor — a transformed element holds its own
-     layer, an untransformed one does not. Losing the layer forces the panel
-     (backdrop-filter and all) to re-rasterise on that exact frame, which is
-     the blink seen the moment a sheet finished opening. Same computed
-     position, layer kept, no repaint. */
-  .modal.sheet-entered{
-    animation:none;
-    transform:translateY(0);
-  }
+  .modal-overlay.sheet-open:not(.closing) > .modal{transform:translateY(0);}
+  .modal-overlay.sheet-dragging > .sheet-backdrop,
+  .modal-overlay.sheet-dragging > .modal{transition:none;}
+  .modal > .wm-glow{display:none;}
 
   /* Grab handle. Absolutely positioned so it stays put in panels whose body
      scrolls (.wm-scroll) rather than scrolling away with the content, and
@@ -10012,6 +9995,8 @@ tr.wage-row--editing td{background:var(--primary-glow);}
      heavier and sat higher. */
   .modal::before{
     content:"";
+    inset:auto;
+    box-shadow:none;
     position:absolute;
     top:var(--sheet-handle-top);
     left:50%;
@@ -10052,117 +10037,8 @@ tr.wage-row--editing td{background:var(--primary-glow);}
     overflow-y:auto;
   }
 
-  /* Make room for the handle above whatever the panel puts first — the header
-     now, since every sheet has one. The date-range sheet clears the handle with
-     its own 10px margin plus the header's 14px top; 24px is that same optical
-     gap. The last rule covers the one panel with no header of its own (the
-     wage delete-confirm). */
-  .modal:not(:has(> .wm-header)):not(:has(> .modal-header)):not(:has(> .wpm-header)):not(:has(> .asm-header)){
-    padding-top:28px;
-  }
-
-  /* Symmetric with the entrance, again matching .sexp-bs (whose close is the
-     same 320ms transition running the other way). animateModalClose waits for
-     this before removing the node — keep the two in step.
-
-     The .sheet-entered variant is listed explicitly to win the cascade. The
-     per-modal retirement rule for All Shifts is .modal.asm-modal.sheet-entered
-     — also (0,3,0), and further down the file, so it tied and beat a plain
-     .modal-overlay.closing .modal and forced animation:none while closing.
-     That sheet therefore had no exit at all: it snapped back to full size and
-     then blinked out, which is the flash that survived the earlier fix. At
-     (0,4,0) this outranks any .sheet-entered rule. */
-  .modal-overlay.closing .modal,
-  .modal-overlay.closing .modal.sheet-entered{
-    animation:sheet-out var(--sheet-dur) var(--sheet-ease) both;
-  }
-
-  /* While the finger is on the sheet, the transform is written directly and
-     must not be fought by the entrance animation or a transition.
-
-     This used to also drop backdrop-filter and swap in an opaque background,
-     to avoid re-blurring a moving panel every frame. It worked, but the swap
-     was a visible appearance change landing on one frame — at grab and again
-     at release — which read as a blink each way. Cheap frames aren't worth a
-     flicker, so the panel now keeps its own surface throughout and only gets
-     the compositor hints, which change nothing on screen. */
-  .modal.sheet-dragging{
-    animation:none;
-    transition:none;
-    will-change:transform;
-  }
-  /* Release without dismissal — settle back to rest on the SAME curve as the
-     entrance, which is what .sexp-bs does (it simply restores its own
-     transition). This used to be --ease-spring, which overshoots past the
-     closed edge and snaps back: that bounce was the "weird animation" on
-     release. A sheet returning to where it already was should not bounce. */
-  .modal.sheet-settling{
-    animation:none;
-    transition:transform var(--sheet-dur) var(--sheet-ease);
-    will-change:transform;
-  }
-
-  /* ── Inherited interior ───────────────────────────────────────────────────
-     Everything below makes the .modal family's insides match the date-range
-     sheet's. Each modal had grown its own numbers; these are the reference's,
-     applied once. Per-modal rules that fought them are neutralised here rather
-     than deleted, so the desktop dialog those rules also serve is untouched. */
-
-  /* Scrim: 0.55 flat, as the reference. The overlay was 0.7 plus a blur(8px)
-     — noticeably darker and heavier than the sheet it was dimming for. */
-  .modal-overlay{
-    background:rgba(0,0,0,var(--sheet-scrim));
-    backdrop-filter:none;
-    -webkit-backdrop-filter:none;
-  }
-
-  /* ── Panel fill, mobile only ──────────────────────────────────────────────
-     The 0.55 scrim above is the reference's number, and it is right FOR the
-     reference: .sexp-bs is flat #13162a, so nothing behind it can reach the
-     text. The .modal family is glass, so for these panels the scrim is not
-     decoration — it is the backdrop the fill sits on. Copying 0.55 onto them,
-     with the overlay's blur(8px) also dropped, left the page showing through
-     twice: once around the sheet and once through it.
-
-     Measured as the L* swing of the panel's own background between the
-     darkest and brightest thing that can sit behind it (large-field JND is
-     ~1 L*):
-
-       desktop  0.88 fill / 0.70 scrim / blur ..... 2.28
-       mobile   0.88 fill / 0.55 scrim / no blur ... 3.63   <- worse than desktop
-       mobile   0.96 fill ......................... 1.14
-
-     So the fill goes up here and only here — the centred desktop dialog is
-     unchanged, and 4% of backdrop still reaches through, which is enough for
-     the blur and the saturate to keep doing visible work at high-contrast
-     edges. The glass identity is carried by .wm-glow and the inset highlights
-     regardless; it was never carried by the see-through-ness.
-
-     Alpha is the knob: 0.97 takes the swing to 0.85, 0.98 to 0.57. */
-  .modal{
-    background:rgba(14,16,42,0.96);
-  }
-  :root[data-theme="light"] .modal{
-    background:rgba(248,249,255,0.99);
-  }
-  /* All Shifts is a long list of --fs-200 rows — the surface in the family
-     most exposed to mottling — and it is already the denser member (blur 32 /
-     saturate 180 against 24 / 160). It keeps that character with the highest
-     fill of the three: 2.45 -> 0.68.
-
-     Written as .modal.asm-modal (0,2,0) so it outranks both the mobile .modal
-     rule directly above and the base .asm-modal one, the same way the
-     light-theme sheet shadow further down does.
-
-     No light-theme counterpart, deliberately: [data-theme="light"] .asm-modal
-     (0,2,0) is already outranked by :root[data-theme="light"] .modal (0,3,0),
-     so All Shifts has always rendered the plain light .modal surface on
-     desktop. The 0.99 rule above therefore already covers it, and adding a
-     (0,4,0) override here would revive a dead declaration on mobile only and
-     split the two breakpoints apart over 3/255 of hue. */
-  .modal.asm-modal{
-    background:rgba(10,12,30,0.97);
-  }
+  .modal > h3{padding:28px var(--sheet-pad-x) 0;}
+  .modal > .modal-sub{padding:0 var(--sheet-pad-x);}
 
   /* Scroll regions. One padding for all of them; the reference scrolls its
      body, never the frame, and so do these. Horizontal padding was 22px
@@ -10218,12 +10094,15 @@ tr.wage-row--editing td{background:var(--primary-glow);}
      scroller must not repeat it (the Day Log's actions measured 32px from the
      edge — 16 from the scroller plus 16 of its own). */
   .modal > .m-actions,
+  .modal > .wm-actions,
   .modal > .wpm-actions,
   .modal > .rm-actions{
     padding:var(--sheet-actions-pad);
     margin-top:0;
     gap:var(--sheet-gap);
   }
+  .modal > .wm-actions{padding-bottom:var(--sheet-gap);}
+  .modal > .wm-secure{padding:0 var(--sheet-pad-x) 20px;}
   .modal .wm-scroll > .m-actions,
   .modal .wm-scroll > .rm-actions,
   .modal .wpm-body > .rm-actions{
@@ -10251,23 +10130,6 @@ tr.wage-row--editing td{background:var(--primary-glow);}
      cleared at the base rule (see the All-Holidays modal section) rather than
      patched here — they were wrong on desktop for the same reason. */
 
-  /* Per-modal frame overrides that predate the shared system. Each of these
-     set its own height or corner and would otherwise win by document order. */
-  .modal.asm-modal,
-  .modal.wpm-modal,
-  .modal.hol-modal,
-  .modal.wm-modal,
-  .modal.rm-modal{
-    max-height:var(--sheet-max-h);
-    max-width:none;
-    width:100%;
-    border-radius:var(--sheet-radius) var(--sheet-radius) 0 0;
-  }
-  /* .asm-modal brought a scale+fade spring entrance (asm-panel-in) that is not
-     the sheet motion; the frame's slide is the only entrance on mobile. */
-  .modal.asm-modal{ animation:sheet-in var(--sheet-dur) var(--sheet-ease) both; }
-  .modal.asm-modal.sheet-entered{ animation:none; transform:translateY(0); }
-
   /* All Shifts carries its own @media(max-width:600px) block — a third
      breakpoint — which insets the body 10px and the header 20px while every
      other sheet is at 16. That is why its table sat closer to the edges than
@@ -10286,38 +10148,15 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   }
 
 
-  /* The light theme's dialog shadows are cast DOWNWARD (0 24px 64px) because
-     they were drawn for a centred panel. A sheet is anchored to the bottom
-     edge, so the light falls the other way. Written at :root specificity to
-     outrank :root[data-theme="light"] .modal (0,3,0). */
-  :root[data-theme="light"] .modal,
-  :root[data-theme="light"] .modal.asm-modal{
-    box-shadow:var(--sheet-shadow),inset 0 1px 0 rgba(255,255,255,0.9);
+  @media (prefers-reduced-motion:reduce){
+    .modal-overlay > .sheet-backdrop,
+    .modal-overlay .modal{transition:none!important;}
   }
 }
 
-@keyframes sheet-in{
-  from{transform:translateY(100%);}
-  to{transform:translateY(0);}
-}
-/* The exit starts wherever the sheet actually IS, not from fully-open.
-   `from` used to be a hardcoded translateY(0): releasing a swipe at, say,
-   150px snapped the panel back up to its full open position for one frame and
-   only then slid it away — the "it comes back full size for a split second"
-   flash. attachSheetGestures sets --sheet-exit-from to the release offset; a
-   close from a button leaves it unset and the 0px default gives the original
-   full-height slide. */
-@keyframes sheet-out{
-  from{transform:translateY(var(--sheet-exit-from,0px));}
-  to{transform:translateY(100%);}
-}
-
-/* Reduced motion: keep the sheet's position, drop the travel. */
 @media (prefers-reduced-motion:reduce){
   .modal{animation:none!important;}
-  .modal.sheet-settling{transition:none;}
 }
-
 
 /* ══════════════════════════════════════════════════════════════════════════
    30. BOTTOM NAVIGATION (mobile)

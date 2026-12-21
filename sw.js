@@ -29,7 +29,7 @@
 //  The old cache is deleted in the `activate` handler so stale files are purged.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const CACHE_VERSION   = 'wt4-v160';
+const CACHE_VERSION   = 'wt4-v161';
 const SHELL_CACHE     = `${CACHE_VERSION}-shell`;
 const FONT_CACHE      = `${CACHE_VERSION}-fonts`;
 const CDN_CACHE       = `${CACHE_VERSION}-cdn`;
@@ -45,6 +45,9 @@ const SHELL_ASSETS = [
   './style.css',
   './app.js',
   './core/dates.js',
+  './core/account-storage.js',
+  './core/firebase-auth.js',
+  './core/sync-data.js',
   './domain/log-entries.js',
   './domain/shift-pattern.js',
   './domain/wage-history.js',
@@ -92,11 +95,11 @@ const SHELL_ASSETS = [
 ];
 
 // ── CDN assets (versioned — safe to cache indefinitely) ───────────────────────
+const BOOT_MODULES = ['firebase-app', 'firebase-auth', 'firebase-firestore'].map(
+  name => 'https://www.gstatic.com/firebasejs/10.12.2/' + name + '.js'
+);
 const CDN_ASSETS = [
   'https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js',
-  'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js',
-  'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js',
-  'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js',
   // PDF export — lazy-loaded on first use, cached here so it keeps working offline after that
   'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js',
   'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js',
@@ -126,12 +129,11 @@ self.addEventListener('install', event => {
       // shipping old code under a new cache version (observed on v66/v68 with
       // app.js and translations.js, which carry no ?v= to bust the HTTP cache).
       caches.open(SHELL_CACHE).then(cache =>
-        cache.addAll(SHELL_ASSETS.map(u => new Request(u, { cache: 'reload' }))).catch(err =>
-          console.warn('[SW] Shell pre-cache partial failure:', err)
-        )
+        cache.addAll(SHELL_ASSETS.map(u => new Request(u, { cache: 'reload' })))
       ),
       // Cache CDN assets — fail individually so one bad URL doesn't block install
       caches.open(CDN_CACHE).then(async cache => {
+        await cache.addAll(BOOT_MODULES.map(url => new Request(url, { mode: 'cors', cache: 'reload' })));
         for (const url of CDN_ASSETS) {
           try {
             const res = await fetch(url, { mode: 'cors' });

@@ -1,3 +1,4 @@
+import { accountStorage } from '../core/account-storage.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // ui/header.js — the app header + stats hero (Phase 8f).
 //
@@ -55,7 +56,7 @@ function greeting(){
 // "Last synced 2m ago" style relative label from the wt4_syncedAt timestamp.
 // Returns null when there's nothing to show (never synced / not signed in).
 function lastSyncedLabel(){
-  const ts=Number(localStorage.getItem('wt4_syncedAt')||0);
+  const ts=Number(accountStorage.getItem('wt4_syncedAt')||0);
   if(!ts) return null;
   const secs=Math.max(0,Math.floor((Date.now()-ts)/1000));
   if(secs<10)  return t2('syncJustNow','Just now');
@@ -119,7 +120,7 @@ export function updateOfflineBanner(){
   // because that one only fires when a translation block is missing this key
   // and English is the likeliest second language of everyone who is not
   // already reading Korean.
-  const lang=S?.lang||localStorage.getItem('wt4_lang')||'ko';
+  const lang=S?.lang||accountStorage.getItem('wt4_lang')||'ko';
   el.textContent=(TR[lang]?.offlineBanner)||TR.en.offlineBanner;
 }
 

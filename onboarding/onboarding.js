@@ -1,3 +1,4 @@
+import { accountStorage } from '../core/account-storage.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // onboarding/onboarding.js — the fullscreen first-run experience (Phase 7f).
 //
@@ -48,7 +49,7 @@ export function initOnboarding(ctx){
   // completed, mark them as onboarded silently — they pre-date this flow.
   // IMPORTANT: we only do this when there is NO active in-progress onboarding session
   // (wt4_ob_state). Otherwise a mid-session refresh would wrongly skip onboarding.
-  const hasActiveSession = localStorage.getItem('wt4_ob_state') !== null;
+  const hasActiveSession = accountStorage.getItem('wt4_ob_state') !== null;
   if(!hasActiveSession){
     const hasData = (
       Object.keys(ld('wt4_logs',{})).length > 0 ||
@@ -56,11 +57,11 @@ export function initOnboarding(ctx){
       ld('wt4_wages', null) !== null ||
       ld('wt4_wage', null) !== null
     );
-    if(hasData && localStorage.getItem('wt4_onboarding') === null){
-      localStorage.setItem('wt4_onboarding','done');
+    if(hasData && accountStorage.getItem('wt4_onboarding') === null){
+      accountStorage.setItem('wt4_onboarding','done');
     }
   }
-  if(localStorage.getItem('wt4_onboarding') === 'done'){
+  if(accountStorage.getItem('wt4_onboarding') === 'done'){
     // Grandfathered/returning user — clear the first-run guard the inline script
     // may have set (its cheap heuristic can't run the full hasData check) so the
     // app shell and splash resolve correctly.
@@ -81,7 +82,7 @@ export function initOnboarding(ctx){
   // Nothing is persisted to the app's real keys until complete*() runs.
   function loadOBState(){
     try{
-      const raw=localStorage.getItem('wt4_ob_state');
+      const raw=accountStorage.getItem('wt4_ob_state');
       if(!raw) return null;
       const s=JSON.parse(raw);
       // Migrate a session saved by the previous 8-step flow (it had no version
@@ -113,7 +114,7 @@ export function initOnboarding(ctx){
   }
   function saveOBState(){
     try{
-      localStorage.setItem('wt4_ob_state', JSON.stringify({
+      accountStorage.setItem('wt4_ob_state', JSON.stringify({
         v:5,
         step: OB.step,
         rules: OB.rules,
@@ -569,7 +570,7 @@ export function initOnboarding(ctx){
     if(!navigator.onLine){ await signInWithGoogle(); return; } // fires its own offline alert
     OB.signingIn=true;
     setRestoreState('busy');
-    const syncedAt0=Number(localStorage.getItem('wt4_syncedAt')||0);
+    const syncedAt0=Number(accountStorage.getItem('wt4_syncedAt')||0);
     if(!currentUser()) await signInWithGoogle();
     // onAuthStateChanged is async — give it a moment to hand us the user.
     await obWaitFor(()=>!!currentUser(), 3500);
@@ -578,7 +579,7 @@ export function initOnboarding(ctx){
     // pullFromCloud either merges cloud data (sets wt4_cloud_pulled) or, for a
     // brand-new account, pushes local up (bumps wt4_syncedAt). Wait for either.
     await obWaitFor(()=>ld('wt4_cloud_pulled',false)===true
-        || Number(localStorage.getItem('wt4_syncedAt')||0)>syncedAt0, 9000);
+        || Number(accountStorage.getItem('wt4_syncedAt')||0)>syncedAt0, 9000);
     OB.signingIn=false;
     const hasCloudSetup = ld('wt4_cloud_pulled',false)===true
         && Object.keys(ld('wt4_shifts',{})).length>0;
@@ -1060,10 +1061,10 @@ export function initOnboarding(ctx){
     S.holAuto = OB.holAuto !== null ? OB.holAuto : true;
 
     // 6. Mark onboarding complete — ONLY here, never earlier
-    localStorage.setItem('wt4_onboarding', 'done');
+    accountStorage.setItem('wt4_onboarding', 'done');
     // Clean up in-progress session key and cloud-pull flag
-    localStorage.removeItem('wt4_ob_state');
-    localStorage.removeItem('wt4_cloud_pulled');
+    accountStorage.removeItem('wt4_ob_state');
+    accountStorage.removeItem('wt4_cloud_pulled');
 
     // 7. Dismiss overlay and render the full app
     document.documentElement.removeAttribute('data-onboarding');
@@ -1083,9 +1084,9 @@ export function initOnboarding(ctx){
     S.taxRate = ld('wt4_tax_rate', DEFAULT_TAX);
     S.holAuto = ld('wt4_hol_auto', true);
 
-    localStorage.setItem('wt4_onboarding', 'done');
-    localStorage.removeItem('wt4_ob_state');
-    localStorage.removeItem('wt4_cloud_pulled');
+    accountStorage.setItem('wt4_onboarding', 'done');
+    accountStorage.removeItem('wt4_ob_state');
+    accountStorage.removeItem('wt4_cloud_pulled');
 
     document.documentElement.removeAttribute('data-onboarding');
     document.getElementById('ob-overlay')?.remove();

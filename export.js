@@ -1,3 +1,4 @@
+import { accountStorage } from './core/account-storage.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // export.js — CSV + PDF export for Shiftr
 //
@@ -28,7 +29,7 @@ import { DEFAULT_INSURANCE, careRateOfGross, insuranceRatePct, applyDeductionRat
 // core/dates.js (Phase 2), the exact functions app.js runs.
 
 function ld(k, d) {
-  try { const v = localStorage.getItem(k); return v !== null ? JSON.parse(v) : d; } catch { return d; }
+  try { const v = accountStorage.getItem(k); return v !== null ? JSON.parse(v) : d; } catch { return d; }
 }
 function todayStr() { const d = new Date(); return mkds(d.getFullYear(), d.getMonth(), d.getDate()); }
 

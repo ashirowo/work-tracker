@@ -1,3 +1,4 @@
+import { accountStorage } from '../../core/account-storage.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // ui/views/settings.js — the Settings tab (Phase 8e).
 //
@@ -42,7 +43,7 @@ const bind = ctx => ({ S, t, render, sv, scheduleSync, today,
     openWorkplace, openShare, openImport, openAllHolidays } = ctx);
 
 // Active UI language (settings-only; reads the bound S). Verbatim from app.js.
-function getLang(){return S?.lang||localStorage.getItem('wt4_lang')||'ko';}
+function getLang(){return S?.lang||accountStorage.getItem('wt4_lang')||'ko';}
 
 export function buildSettings(ctx){
   bind(ctx);
@@ -601,7 +602,7 @@ function buildExportCardInline(){
   function fmtSize(kb){return kb>=1024?`${(kb/1024).toFixed(1)} MB`:`${Math.round(kb)} KB`;}
 
   const curLang=getLang();
-  const savedFmt=localStorage.getItem('wt4_exp_format')||'csv';
+  const savedFmt=accountStorage.getItem('wt4_exp_format')||'csv';
   const csvActive=savedFmt==='csv';
 
   const defaultFrom=clamp(prevYM);
@@ -1451,7 +1452,7 @@ export function wireSettings(ctx){
       return active?.dataset.lang||getLang();
     })();
     let _exporting=false;
-    let _expFormat=localStorage.getItem('wt4_exp_format')||'csv';
+    let _expFormat=accountStorage.getItem('wt4_exp_format')||'csv';
 
     const mnames=t('mn');
     function ymLabel(ym){const[y,m]=ym.split('-');return`${mnames[parseInt(m)-1]} ${y}`;}
@@ -1505,7 +1506,7 @@ export function wireSettings(ctx){
     // ── Format toggle ──────────────────────────────────────────────────────────────────────────────
     function setFormat(fmt){
       _expFormat=fmt;
-      localStorage.setItem('wt4_exp_format',fmt);
+      accountStorage.setItem('wt4_exp_format',fmt);
       csvTile?.classList.toggle('sexp-tile--active',fmt==='csv');
       pdfTile?.classList.toggle('sexp-tile--active',fmt==='pdf');
       if(radioCsv) radioCsv.classList.toggle('sexp-tile-radio--on',fmt==='csv');

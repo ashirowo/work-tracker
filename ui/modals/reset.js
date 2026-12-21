@@ -11,7 +11,8 @@
 
 import { animateModalClose } from '../dom.js';
 import { attachSheetGestures } from '../motion.js';
-import { signOutUser, deleteCloudData } from '../../firebase.js';
+import { accountStorage, isHolidayCache } from '../../core/account-storage.js';
+import { resetSignedInData } from '../../firebase.js';
 
 export function buildResetModal(ctx){
   const { S, t, render, currentUser } = ctx;
@@ -135,27 +136,19 @@ export function buildResetModal(ctx){
     confirmBtn.textContent=t('resetBtnFinal')+'…';
 
     const wipeCloud=signedIn && document.getElementById('reset-cloud-cb')?.checked;
-    const uid=currentUser()?.uid; // capture before sign-out clears CURRENT_USER
-
-    // Sign out first — signOutUser() may push any pending sync changes before
-    // signing out. Deleting the cloud doc AFTER sign-out (using the captured
-    // uid) ensures nothing gets recreated by that push.
-    if(signedIn){
-      try{ await signOutUser(); }
-      catch(e){ console.warn('[reset] Sign-out failed, continuing with local reset:',e.message); }
+    try {
+      if (signedIn) await resetSignedInData(wipeCloud);
+      else {
+        for (const key of accountStorage.keys()) {
+          if (!isHolidayCache(key)) accountStorage.removeItem(key);
+        }
+      }
+    } catch (error) {
+      alert(error.message);
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = t('resetBtnFinal');
+      return;
     }
-
-    if(wipeCloud){
-      try{ await deleteCloudData(uid); }
-      catch(e){ console.warn('[reset] Cloud delete failed, continuing with local reset:',e.message); }
-    }
-
-    // Clear every wt4_* key (app data, settings, onboarding state, sync flags).
-    // Holiday API caches (wt4_gov_*, wt4_hol_*) are left intact — they're just
-    // cached lookups, not user data, and will be reused or refreshed naturally.
-    Object.keys(localStorage)
-      .filter(k=>k.startsWith('wt4_') && !k.startsWith('wt4_gov_') && !k.startsWith('wt4_hol_'))
-      .forEach(k=>localStorage.removeItem(k));
 
     // Reload so onboarding runs fresh against a clean slate.
     window.location.reload();

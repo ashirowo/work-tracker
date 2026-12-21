@@ -1,70 +1,18 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// firebase.js — Cloud sync module for Shiftr
-//
-// ARCHITECTURE OVERVIEW:
-// ┌─────────────┐    login/logout     ┌───────────────┐
-// │   User UI   │ ──────────────────► │ Firebase Auth │
-// └─────────────┘                     └───────┬───────┘
-//       │                                     │ uid
-//       │ data changes                        ▼
-//       │                            ┌───────────────┐
-//       ├──────────────────────────► │   Firestore   │  users/{uid}
-//       │                            └───────┬───────┘
-//       │                                    │ on login / on change
-//       ▼                                    ▼
-// ┌─────────────────────────────────────────────────────┐
-// │               localStorage (primary cache)           │
-// │  wt4_logs | wt4_shifts | wt4_wages | wt4_lang | ...  │
-// └─────────────────────────────────────────────────────┘
-//
-// SYNC FLOW:
-//  1. App starts → loads from localStorage instantly (no flicker)
-//  2. Firebase SDK loads → Auth state resolves
-//  3. If signed in → fetch Firestore doc → merge into localStorage → re-render
-//  4. On any data change → debounced push to Firestore (if signed in)
-//  5. If offline → changes accumulate in localStorage; Firestore SDK
-//     queues writes and flushes automatically when connection restores
-//
-// AUTH FLOW:
-//  1. User clicks "Sign in with Google" → Google popup
-//  2. On success → onAuthStateChanged fires with user object
-//  3. We pull cloud data, merge, render
-//  4. On logout → clear auth state, keep localStorage intact
-// ─────────────────────────────────────────────────────────────────────────────
-
-// ── Firebase config ───────────────────────────────────────────────────────────
-// Replace these values with your own Firebase project config.
-// Get them from: Firebase Console → Project Settings → Your apps → Web app
-const FIREBASE_CONFIG = {
-  apiKey:            "AIzaSyCRz4dSLxb3QKz6zDEOzW__cF-JgaIrAhA",
-  authDomain:        "chugan-yagan.firebaseapp.com",
-  projectId:         "chugan-yagan",
-  storageBucket:     "chugan-yagan.firebasestorage.app",
-  messagingSenderId: "216270497081",
-  appId:             "1:216270497081:web:fc30f466986fce2cc2b4e8",
-  measurementId: "G-EEMRJWTJKZ"
-};
-
-// ── Imports from Firebase CDN (ESM) ──────────────────────────────────────────
-import { initializeApp }                              from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
+import { auth, firebaseApp } from './core/firebase-auth.js';
+import { accountStorage, selectAccount, storageFor, finishGuestTransfer } from './core/account-storage.js';
+import { applyEdits, equalData } from './core/sync-data.js';
+import { normalizeWages } from './domain/wage-history.js';
+import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
                                                       from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, deleteDoc, serverTimestamp,
+import { getFirestore, doc, getDoc, runTransaction, setDoc, deleteDoc, serverTimestamp,
          collection, query, where, getDocs, Timestamp }
                                                       from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { generateShareCode } from './share.js';
 import { normLang }          from './translations.js';
 
 // ── Init ──────────────────────────────────────────────────────────────────────
-const firebaseApp = initializeApp(FIREBASE_CONFIG);
-const auth        = getAuth(firebaseApp);
 const db          = getFirestore(firebaseApp);
 const provider    = new GoogleAuthProvider();
-
-// ── Internal state ────────────────────────────────────────────────────────────
-let _currentUser  = null;   // Firebase User object, or null
-let _syncTimer    = null;   // debounce handle for push
-let _syncPending  = false;  // true if a push is queued
 
 // Keys we sync between localStorage and Firestore
 // These must match the localStorage keys used in app.js
@@ -82,159 +30,160 @@ const SYNC_KEYS = {
   targetHrs: 'wt4_target_hrs', // monthly target hours
 };
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-function lsGet(key, fallback = null) {
-  try {
-    const v = localStorage.getItem(key);
-    return v !== null ? JSON.parse(v) : fallback;
-  } catch { return fallback; }
-}
 
-function lsSet(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch(e) {
-    console.warn('[firebase] localStorage write failed:', e);
+function readSnapshot() {
+  const snapshot = {};
+  for (const [field, key] of Object.entries(SYNC_KEYS)) {
+    const raw = accountStorage.getItem(key);
+    if (raw !== null) snapshot[field] = JSON.parse(raw);
   }
+  if (!snapshot.wages && accountStorage.getItem('wt4_wage') !== null) {
+    const legacy = JSON.parse(accountStorage.getItem('wt4_wage'));
+    snapshot.wages = normalizeWages(null, legacy, 10320).wages;
+  }
+  return snapshot;
 }
 
-// Firestore document reference for the signed-in user
-function userDoc(uid) {
-  return doc(db, 'users', uid);
+function cloudSnapshot(data) {
+  const snapshot = {};
+  for (const field of Object.keys(SYNC_KEYS)) {
+    if (data[field] !== undefined && data[field] !== null) snapshot[field] = data[field];
+  }
+  if ('lang' in snapshot) snapshot.lang = normLang(snapshot.lang);
+  return snapshot;
 }
 
-// ── Pull: Firestore → localStorage ───────────────────────────────────────────
-// Called once after sign-in. Merges cloud data into local storage.
-// Cloud wins on conflict (it's the authoritative cross-device record),
-// UNLESS the local copy is newer (based on updatedAt timestamps).
-async function pullFromCloud(uid) {
-  try {
-    const snap = await getDoc(userDoc(uid));
+function userDoc(uid) { return doc(db, 'users', uid); }
 
-    if (!snap.exists()) {
-      // First-time user — no cloud data yet. Push local data up.
-      console.log('[firebase] First-time user — pushing local data to cloud.');
-      await pushToCloud(uid);
-      return;
+await auth.authStateReady();
+const _currentUser = auth.currentUser;
+const uid = _currentUser?.uid;
+selectAccount(uid);
+
+function prepareAccount() {
+  finishGuestTransfer();
+  if (!uid || accountStorage.getItem('wt4_account_ready')) return;
+  const guest = storageFor(null);
+  const hasRecords = guest.getItem('wt4_onboarding') === 'done' ||
+    ['wt4_logs', 'wt4_shifts', 'wt4_wage', 'wt4_wages'].some(k => guest.getItem(k) !== null);
+  const draft = guest.getItem('wt4_ob_state');
+  const onlyDraft = draft && !guest.getItem('wt4_onboarding') &&
+    !guest.getItem('wt4_logs') && !guest.getItem('wt4_shifts') && !guest.getItem('wt4_syncedAt');
+  if ((hasRecords || draft) && window.confirm(
+    'Move the work records and settings saved on this browser into ' +
+    (_currentUser.email || uid) + '? Local records on matching dates take precedence. ' +
+    'Choose Cancel to keep these records in the signed-out tracker.'
+  )) {
+    accountStorage.setItem('wt4_sync_dirty', '1');
+    localStorage.setItem('shiftr.transfer', uid);
+    finishGuestTransfer();
+    if (onlyDraft) {
+      // A pending wizard is not a set of work records to upload.
+      accountStorage.removeItem('wt4_sync_dirty');
+      try {
+        const setup = JSON.parse(draft);
+        if (setup.step === 1) setup.step = 2;
+        accountStorage.setItem('wt4_ob_state', JSON.stringify(setup));
+      } catch { accountStorage.removeItem('wt4_ob_state'); }
     }
+  }
+  accountStorage.setItem('wt4_account_ready', '1');
+}
+if (navigator.locks) await navigator.locks.request('shiftr.guest-transfer', prepareAccount);
+else prepareAccount();
 
-    const cloud = snap.data();
+let _syncStatus = 'idle';
+let _syncTimer;
+let retryDelay = 2000;
+let syncQueue = Promise.resolve();
+let stopping = false;
+let resetting = false;
+function active() { return uid && !stopping && auth.currentUser?.uid === uid; }
+function status(value) {
+  _syncStatus = value;
+  window._appBridge?.updateSyncUI?.();
+}
 
-    // Compare timestamps: if cloud is newer, merge it in
-    const cloudTs = cloud.updatedAt?.toMillis?.() ?? 0;
-    const localTs = lsGet('wt4_syncedAt', 0);
-
-    if (cloudTs > localTs) {
-      // Cloud is newer — overwrite local data
-      console.log('[firebase] Cloud data is newer — loading from cloud.');
-      if (cloud.logs    !== undefined) lsSet(SYNC_KEYS.logs,    cloud.logs);
-      if (cloud.shifts  !== undefined) lsSet(SYNC_KEYS.shifts,  cloud.shifts);
-      if (cloud.wages   !== undefined) lsSet(SYNC_KEYS.wages,   cloud.wages);
-      // Clamped on the way in: the cloud doc outlives any single build, so it
-      // can still hold a language this one dropped (or a null from an older
-      // writer). Landing that in wt4_lang white-screens the next boot.
-      if (cloud.lang    !== undefined) lsSet(SYNC_KEYS.lang,    normLang(cloud.lang));
-      if (cloud.theme   !== undefined) lsSet(SYNC_KEYS.theme,   cloud.theme);
-      if (cloud.holAuto !== undefined) lsSet(SYNC_KEYS.holAuto, cloud.holAuto);
-      if (cloud.taxRate !== undefined) lsSet(SYNC_KEYS.taxRate, cloud.taxRate);
-      if (cloud.dedMode !== undefined) lsSet(SYNC_KEYS.dedMode, cloud.dedMode);
-      if (cloud.insurance !== undefined) lsSet(SYNC_KEYS.insurance, cloud.insurance);
-      if (cloud.profile !== undefined && cloud.profile !== null) lsSet(SYNC_KEYS.profile, cloud.profile);
-      if (cloud.targetHrs !== undefined) lsSet(SYNC_KEYS.targetHrs, cloud.targetHrs);
-      lsSet('wt4_syncedAt', cloudTs);
-      // Signal to completeOnboarding() that cloud data is now in localStorage,
-      // so it should not overwrite wages/shifts with fresh onboarding defaults.
-      lsSet('wt4_cloud_pulled', true);
-      _setSyncStatus('synced');
-    } else if (_syncPending) {
-      // We have a genuine local change queued (from scheduleSync()) that
-      // hasn't been pushed yet — e.g. an edit made just before this reload.
-      // Push it now rather than losing it.
-      console.log('[firebase] Pending local change — pushing to cloud.');
-      await pushToCloud(uid);
+async function reconcile() {
+  if (!active()) return;
+  const start = readSnapshot();
+  const savedBase = accountStorage.getItem('wt4_sync_base');
+  const dirty = accountStorage.getItem('wt4_sync_dirty');
+  const base = dirty ? JSON.parse(savedBase || '{}') : start;
+  const ref = userDoc(uid);
+  const result = await runTransaction(db, async tx => {
+    const snap = await tx.get(ref);
+    if (!active()) throw new Error('Account changed');
+    const data = snap.exists() ? snap.data() : {};
+    const remote = cloudSnapshot(data);
+    const merged = applyEdits(base, start, remote);
+    if (!equalData(merged, remote)) {
+      // Replace the maps atomically so removed dates stay removed.
+      // Carry forward fields owned by other versions of the app.
+      const document = { ...data, updatedAt: serverTimestamp() };
+      for (const key of Object.keys(SYNC_KEYS)) delete document[key];
+      tx.set(ref, { ...document, ...merged });
+    }
+    return { merged, hadSetup: !!Object.keys(remote.shifts || {}).length };
+  });
+  if (!active()) return;
+  const current = readSnapshot();
+  // Rebase edits made while Firestore was waiting or retrying.
+  const next = applyEdits(start, current, result.merged);
+  for (const [field, key] of Object.entries(SYNC_KEYS)) {
+    if (equalData(current[field], next[field])) continue;
+    if (field in next) accountStorage.setItem(key, JSON.stringify(next[field]));
+    else accountStorage.removeItem(key);
+  }
+  accountStorage.setItem('wt4_sync_base', JSON.stringify(result.merged));
+  accountStorage.setItem('wt4_syncedAt', String(Date.now()));
+  if (equalData(next, result.merged)) accountStorage.removeItem('wt4_sync_dirty');
+  if (result.hadSetup && !accountStorage.getItem('wt4_onboarding') &&
+      !accountStorage.getItem('wt4_cloud_pulled')) {
+    const draft = accountStorage.getItem('wt4_ob_state');
+    if (draft) {
+      const setup = JSON.parse(draft);
+      setup.step = 6;
+      setup.restored = true;
+      accountStorage.setItem('wt4_cloud_pulled', 'true');
+      accountStorage.setItem('wt4_ob_state', JSON.stringify(setup));
     } else {
-      // Nothing changed on either side — this is the common "just reopened
-      // the app" case. Do NOT push: a push here would be a no-op write that
-      // only serves to bump updatedAt/wt4_syncedAt on every single reload.
-      console.log('[firebase] Already in sync — nothing to push.');
-      _setSyncStatus('synced');
+      accountStorage.setItem('wt4_onboarding', 'done');
     }
-
-    // Re-render app with newly merged data — go through setCURRENT_USER
-    // so CURRENT_USER stays in sync; render() will be called inside it.
-    window._appBridge?.render?.();
-
-  } catch(e) {
-    // Offline or Firestore error — silently continue with localStorage
-    console.warn('[firebase] Pull failed (offline?):', e.message);
+    if (window._appBridge) { location.reload(); return; }
   }
+  if (!equalData(next, current)) window._appBridge?.refreshSyncedData();
+  if (!equalData(next, result.merged)) scheduleSync();
+  else status('synced');
 }
 
-// ── Push: localStorage → Firestore ───────────────────────────────────────────
-// Writes current localStorage state to Firestore.
-// Safe to call at any time; does nothing if not signed in.
-async function pushToCloud(uid) {
-  const targetUid = uid ?? _currentUser?.uid;
-  if (!targetUid) return; // not signed in
-
-  const payload = {
-    logs:      lsGet(SYNC_KEYS.logs,    {}),
-    shifts:    lsGet(SYNC_KEYS.shifts,  {}),
-    wages:     lsGet(SYNC_KEYS.wages,   [{date:'2000-01-01',amount:10320}]),
-    lang:      lsGet(SYNC_KEYS.lang,    'ko'),   // app default — see detectLang()
-    theme:     lsGet(SYNC_KEYS.theme,   'dark'),
-    holAuto:   lsGet(SYNC_KEYS.holAuto, true),
-    taxRate:   lsGet(SYNC_KEYS.taxRate, 3.3),
-    dedMode:   lsGet(SYNC_KEYS.dedMode, 'tax'),
-    insurance: lsGet(SYNC_KEYS.insurance, {}),
-    profile:   lsGet(SYNC_KEYS.profile, null),
-    targetHrs: lsGet(SYNC_KEYS.targetHrs, 250),
-    updatedAt: serverTimestamp(),
-  };
-
-  try {
-    // ⚠ DO NOT ADD { merge: true } HERE. This has now been regressed twice
-    // (added in "added google auth", removed in "Fix deleted logs reappearing
-    // after Firestore sync", re-added by the "custom presets" refactor).
-    //
-    // WHY: Firestore's merge DEEP-MERGES nested map fields instead of
-    // replacing them. logs/shifts/profile are maps, so a DELETED key (a
-    // removed day, a cleared shift anchor, a dropped rate cell) has nothing to
-    // merge and silently survives in the cloud forever — the next pull
-    // resurrects it locally. It is NOT "behavior-identical": that only holds
-    // for scalars and for `wages` (an array, which merge replaces wholesale).
-    // For `profile` it is actively dangerous — a merged rates cell can carry
-    // BOTH `workedAs` and day/night cells, and normalizeProfile() takes the
-    // `workedAs` branch first, silently dropping a premium the user configured.
-    //
-    // THE TRADEOFF (deliberate): a full overwrite means a client that doesn't
-    // know a field erases it. That is safe here BECAUSE the payload above
-    // writes every field pullFromCloud reads — the doc we write is exactly the
-    // doc we read. If you ever ADD a synced field, add it to SYNC_KEYS, this
-    // payload, AND pullFromCloud together; do not reach for merge to paper
-    // over a partial rollout (use { mergeFields: [...] }, which replaces the
-    // named fields wholesale, if you truly need a staged one).
-    await setDoc(userDoc(targetUid), payload);
-    lsSet('wt4_syncedAt', Date.now());
-    console.log('[firebase] Pushed to cloud.');
-    _setSyncStatus('synced');
-  } catch(e) {
-    // Offline — Firestore SDK will retry automatically when back online
-    console.warn('[firebase] Push failed (queued for retry):', e.message);
-    _setSyncStatus('pending');
-  }
-}
-
-// ── Debounced sync trigger ────────────────────────────────────────────────────
-// Call this after any data change. Waits 1.5s of silence before pushing,
-// so rapid edits (e.g. typing a wage) don't spam Firestore.
-function scheduleSync() {
-  if (!_currentUser) return; // not signed in — nothing to sync
-  _syncPending = true;
-  _setSyncStatus('pending');
+function syncNow() {
+  if (!active()) return Promise.resolve();
   clearTimeout(_syncTimer);
-  _syncTimer = setTimeout(() => {
-    pushToCloud(_currentUser.uid);
-    _syncPending = false;
-  }, 1500);
+  if (!navigator.onLine) { status('offline'); return Promise.resolve(); }
+  status('pending');
+  const run = () => navigator.locks
+    ? navigator.locks.request('shiftr.sync.' + uid, reconcile)
+    : reconcile();
+  syncQueue = syncQueue.then(run).then(() => { retryDelay = 2000; }).catch(error => {
+    if (!active()) return;
+    console.warn('[firebase] Sync pending:', error.message);
+    status(navigator.onLine ? 'pending' : 'offline');
+    if (navigator.onLine && ['unavailable', 'aborted', 'deadline-exceeded'].includes(error.code)) {
+      clearTimeout(_syncTimer);
+      _syncTimer = setTimeout(syncNow, retryDelay);
+      retryDelay = Math.min(60000, retryDelay * 2);
+    }
+  });
+  return syncQueue;
+}
+
+function scheduleSync() {
+  if (!active()) return;
+  accountStorage.setItem('wt4_sync_dirty', '1');
+  status(navigator.onLine ? 'pending' : 'offline');
+  clearTimeout(_syncTimer);
+  if (navigator.onLine) _syncTimer = setTimeout(syncNow, 1500);
 }
 
 // ── Auth: Sign in with Google ─────────────────────────────────────────────────
@@ -258,80 +207,47 @@ async function signInWithGoogle() {
 
 // ── Auth: Sign out ────────────────────────────────────────────────────────────
 async function signOutUser() {
-  clearTimeout(_syncTimer);
-  // Push any pending changes before signing out
-  if (_syncPending && _currentUser) {
-    await pushToCloud(_currentUser.uid);
-  }
+  await syncNow();
   await signOut(auth);
-  // _currentUser is cleared by onAuthStateChanged
 }
 
-// ── Sync status ───────────────────────────────────────────────────────────────
-// Stored as a simple string so app.js can read it during render.
-// 'idle' | 'pending' | 'synced' | 'offline'
-let _syncStatus = 'idle';
-
-function _setSyncStatus(status) {
-  _syncStatus = status;
-  // Re-render header in-place without rebuilding the whole app
-  // app.js exports updateSyncUI() for this lightweight update
-  window._appBridge?.updateSyncUI?.();
-}
-
-// ── Auth state observer ───────────────────────────────────────────────────────
-// SINGLE SOURCE OF TRUTH for auth state.
-// Stores the user globally, then calls render() so the header always
-// derives its UI from CURRENT_USER — not from transient DOM state.
-onAuthStateChanged(auth, async (user) => {
-  _currentUser = user;
-
-  // Tell app.js about the new auth state — it reads CURRENT_USER on every render
-  window._appBridge?.setCURRENT_USER?.(user);
-
-  if (user) {
-    console.log('[firebase] Signed in as:', user.email);
-    _setSyncStatus('pending');
-    // Pull cloud data; render() is called inside pullFromCloud after merge
-    await pullFromCloud(user.uid);
-  } else {
-    console.log('[firebase] Signed out.');
-    // Re-render so header switches back to Sign In button
-    window._appBridge?.setCURRENT_USER?.(null);
-  }
-});
-
-// ── Offline/online detection ──────────────────────────────────────────────────
-// The SW registration script in index.html already toggles the banner DOM;
-// here we handle the cloud-sync side: flush queued writes when back online
-// and update the sync badge in both directions.
-window.addEventListener('online', () => {
-  console.log('[firebase] Back online — flushing any pending sync.');
-  _setSyncStatus('pending');
-  if (_currentUser) pushToCloud(_currentUser.uid);
-  else _setSyncStatus('idle');
-});
-window.addEventListener('offline', () => {
-  _setSyncStatus('offline');
-  console.log('[firebase] Offline — changes will sync when connection restores.');
-});
-
-// ── Delete: remove the user's Firestore document entirely ───────────────────
-// Used by the "Reset all data" flow when the user opts to also wipe their
-// cloud copy. Safe to call when not signed in (no-op).
-async function deleteCloudData(explicitUid) {
-  const targetUid = explicitUid ?? _currentUser?.uid;
-  if (!targetUid) return;
-  try {
+onAuthStateChanged(auth, user => {
+  if ((user?.uid || null) !== (uid || null)) {
+    stopping = true;
     clearTimeout(_syncTimer);
-    _syncPending = false;
-    await deleteDoc(userDoc(targetUid));
-    console.log('[firebase] Cloud document deleted.');
-  } catch(e) {
-    console.warn('[firebase] Cloud delete failed:', e.message);
-    throw e; // let the caller decide how to surface this
+    if (!resetting) location.reload();
+  }
+});
+window.addEventListener('online', syncNow);
+window.addEventListener('offline', () => status('offline'));
+
+// Restore first-time accounts before the wizard can seed its defaults.
+if (uid && !accountStorage.getItem('wt4_sync_base')) await syncNow();
+else if (uid) void syncNow();
+
+export async function resetSignedInData(wipeCloud) {
+  if (!active()) throw new Error('Account changed');
+  clearTimeout(_syncTimer);
+  if (!wipeCloud) {
+    await syncNow();
+    if (accountStorage.getItem('wt4_sync_dirty')) {
+      throw new Error('Your latest changes have not synced. Reconnect and retry to keep the cloud copy.');
+    }
+  }
+  stopping = true;
+  resetting = true;
+  try {
+    await syncQueue;
+    if (wipeCloud) await deleteDoc(userDoc(uid));
+    await signOut(auth);
+    for (const key of accountStorage.keys()) accountStorage.removeItem(key);
+  } finally {
+    stopping = auth.currentUser?.uid !== uid;
+    resetting = false;
   }
 }
+
+export function currentAccount() { return _currentUser; }
 
 // ── Workplace sharing — transport for share.js envelopes (Phase 6.2) ─────────
 // This layer is DUMB on purpose: it moves envelopes between the client and
@@ -417,9 +333,7 @@ export {
   signInWithGoogle,
   signOutUser,
   scheduleSync,      // call after any data mutation
-  pushToCloud,       // call for immediate push (e.g. before page unload)
   getSyncStatus,     // read current sync status for header badge
-  deleteCloudData,   // call to permanently delete the user's Firestore document
   createShare,       // publish a share envelope → { code, expiresAtMs }
   fetchShare,        // code → raw envelope (UNTRUSTED — run unpackShare)
   deleteShare,       // revoke one of the caller's shares

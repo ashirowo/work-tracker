@@ -1,4 +1,5 @@
-import { scheduleSync, deleteCloudData,
+import { accountStorage } from './core/account-storage.js';
+import { scheduleSync, currentAccount,
          createShare, deleteShare, listMyShares } from './firebase.js';
 import { packShare, unpackShare, normalizeShareCode, formatShareCode } from './share.js';
 import { TR, normLang } from './translations.js';
@@ -50,15 +51,17 @@ function appFooter(){
   </footer>`;
 }
 
-// ── Auth state (global, set by firebase.js) ─────────────────────────────────
-// CURRENT_USER is the single source of truth for auth in the render layer.
-// firebase.js calls setCURRENT_USER when onAuthStateChanged fires,
-// which triggers render() so every part of the UI derives from this value.
-let CURRENT_USER = null;
-function setCURRENT_USER(user){ CURRENT_USER = user; render(); }
-// Expose to window so firebase.js (a separate ES module) can call these.
-// ES modules have isolated scopes — window is the only shared global.
-window._appBridge = { setCURRENT_USER, updateSyncUI, get render(){ return render; } };
+// Auth changes reload the page so dialogs and drafts stay with their owner.
+const CURRENT_USER = currentAccount();
+function refreshSyncedData(){
+  S.lang = normLang(ld('wt4_lang','ko'));
+  S.theme = ld('wt4_theme','dark');
+  S.taxRate = ld('wt4_tax_rate',DEFAULT_TAX);
+  S.holAuto = ld('wt4_hol_auto',true);
+  S.targetHrs = ld('wt4_target_hrs',250);
+  render();
+}
+window._appBridge = { refreshSyncedData, updateSyncUI };
 
 // ── Dynamic Korean Public Holidays ───────────────────────────────────────────
 // The fetch/cache/cooldown lifecycle lives in data/holidays.js. The
@@ -122,8 +125,8 @@ function deductionRate(){
 // label that shows the deduction rate.
 function getActiveDeductionPct(){return Math.round(deductionRate()*100*100)/100;}
 function getDeductionNoun(){return t(getDeductionMode()==='insurance'?'deductionModeInsurance':'deductionModeTax');}
-function ld(k,d){try{const v=localStorage.getItem(k);return v!==null?JSON.parse(v):d;}catch{return d;}}
-function sv(k,v){localStorage.setItem(k,JSON.stringify(v));}
+function ld(k,d){try{const v=accountStorage.getItem(k);return v!==null?JSON.parse(v):d;}catch{return d;}}
+function sv(k,v){accountStorage.setItem(k,JSON.stringify(v));}
 // today() stays HERE (not imported from core/dates.js): the golden oracle
 // reassigns it to a pinned fixture date, which an imported binding cannot be.
 function today(){const d=new Date();return mkds(d.getFullYear(),d.getMonth(),d.getDate());}
@@ -142,7 +145,7 @@ function saveShifts(s){sv('wt4_shifts',s);scheduleSync();}
 // this adapter persists when a migration dirtied the data.
 function getWages(){
   const { wages, dirty, fromLegacy } = normalizeWages(ld('wt4_wages', null), ld('wt4_wage', null), DEFAULT_WAGE);
-  if(dirty){ sv('wt4_wages', wages); if(fromLegacy) localStorage.removeItem('wt4_wage'); }
+  if(dirty){ sv('wt4_wages', wages); if(fromLegacy) accountStorage.removeItem('wt4_wage'); }
   return wages;
 }
 function saveWages(wages){ sv('wt4_wages', wages); scheduleSync(); }
@@ -706,17 +709,15 @@ initOnboarding(onboardingCtx());
 // Placed AFTER initOnboarding so grandfathered users are already flagged 'done',
 // and BEFORE the startup render() below so the first paint uses the pinned profile.
 (function pinIljitechForExistingUsers(){
-  if(localStorage.getItem('wt4_mig_factory_default') === 'done') return;
-  if(localStorage.getItem('wt4_onboarding') === 'done'){
+  if(accountStorage.getItem('wt4_mig_factory_default') === 'done') return;
+  if(accountStorage.getItem('wt4_onboarding') === 'done'){
     const p = ld('wt4_profile', null);
-    const alreadyPinned = !!(p && p.source && p.source.kind === 'preset'
-                             && p.source.presetId === 'kr-factory-2shift');
-    if(!alreadyPinned){
+    if(!p){
       try{ sv('wt4_profile', wizardProfileFrom({ ...WIZ_DEFAULT_RULES(), preset:'kr-factory-2shift' }, null)); }
       catch(e){ console.warn('[mig] Iljitech-default pin failed — grandfathered rules apply', e); }
     }
   }
-  localStorage.setItem('wt4_mig_factory_default', 'done');
+  accountStorage.setItem('wt4_mig_factory_default', 'done');
 })();
 
 // Normal startup (only reached if onboarding is already done)

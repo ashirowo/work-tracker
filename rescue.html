@@ -246,6 +246,20 @@ It should start with {"wt4_logs":... or similar'></textarea>
 <script>
 // ── Unregister all service workers immediately ────────────────────────────────
 // This runs before anything else so the broken SW can't interfere.
+let rescueStorage;
+let rescueUser;
+let rescueAuth;
+function activeStorage() {
+  if (!rescueStorage || (rescueAuth && rescueAuth.currentUser?.uid !== rescueUser)) {
+    throw new Error('Account changed. Reopen Data Rescue.');
+  }
+  return rescueStorage;
+}
+function backupKey(key) {
+  return (key.startsWith('wt4_') || key.startsWith('wt3_')) &&
+    !['wt4_sync_base','wt4_sync_dirty','wt4_syncedAt','wt4_cloud_pulled','wt4_account_ready'].includes(key);
+}
+
 async function unregisterSW() {
   const statusEl = document.getElementById('sw-status');
   const unregBtn = document.getElementById('btn-unregister');
@@ -287,18 +301,14 @@ function scanLocalStorage() {
   const summaryEl = document.getElementById('data-summary');
   const copyBtn   = document.getElementById('btn-copy');
 
-  const WTK = ['wt4_logs','wt4_shifts','wt4_wages','wt4_lang','wt4_theme',
-                'wt4_hol_auto','wt4_tax_rate','wt4_syncedAt','wt4_cloud_pulled',
-                'wt4_onboarded','wt4_currency','wt4_hol_cache'];
-
   const found = {};
   let totalKeys = 0;
 
   // Grab all Shiftr keys
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (key && (key.startsWith('wt4_') || key.startsWith('wt3_'))) {
-      found[key] = localStorage.getItem(key);
+  const store = activeStorage();
+  for (const key of store.keys()) {
+    if (backupKey(key)) {
+      found[key] = store.getItem(key);
       totalKeys++;
     }
   }
@@ -339,6 +349,7 @@ function scanLocalStorage() {
 // ── Copy backup to clipboard ──────────────────────────────────────────────────
 async function copyBackup() {
   const feedbackEl = document.getElementById('copy-feedback');
+  activeStorage();
   if (!window._backupJSON) return;
 
   try {
@@ -360,6 +371,7 @@ async function copyBackup() {
 function restoreData() {
   const input    = document.getElementById('restore-input').value.trim();
   const statusEl = document.getElementById('restore-status');
+  if (!rescueStorage) return;
 
   if (!input) {
     statusEl.style.color = '#f87171';
@@ -376,7 +388,7 @@ function restoreData() {
     return;
   }
 
-  const keys = Object.keys(parsed).filter(k => k.startsWith('wt4_') || k.startsWith('wt3_'));
+  const keys = Object.keys(parsed).filter(backupKey);
   if (keys.length === 0) {
     statusEl.style.color = '#f87171';
     statusEl.textContent = '⚠️ No Shiftr data found in the pasted text. Are you sure this is the right backup?';
@@ -386,12 +398,13 @@ function restoreData() {
   let restored = 0;
   keys.forEach(key => {
     try {
-      localStorage.setItem(key, parsed[key]);
+      activeStorage().setItem(key, parsed[key]);
       restored++;
     } catch(e) {
       console.warn('Failed to restore key:', key, e);
     }
   });
+  if (restored && rescueUser) activeStorage().setItem('wt4_sync_dirty', '1');
 
   statusEl.style.color = '#4ade80';
   statusEl.textContent = `✓ Restored ${restored} keys successfully. You can now open Shiftr.`;
@@ -406,8 +419,26 @@ function showTab(tab) {
 }
 
 // ── Init ──────────────────────────────────────────────────────────────────────
+async function openRescue() {
+  const { storageFor, finishGuestTransfer } = await import('./core/account-storage.js');
+  finishGuestTransfer();
+  // Guest-only installations can still be rescued without loading Firebase.
+  if (Object.keys(localStorage).some(key => key.startsWith('shiftr.account.'))) {
+    const { auth } = await import('./core/firebase-auth.js');
+    await auth.authStateReady();
+    rescueAuth = auth;
+    rescueUser = auth.currentUser?.uid;
+    auth.onAuthStateChanged(user => {
+      if (user?.uid !== rescueUser) location.reload();
+    });
+  }
+  rescueStorage = storageFor(rescueUser);
+  scanLocalStorage();
+}
+openRescue().catch(error => {
+  document.getElementById('data-summary').textContent = 'Unable to open this backup: ' + error.message;
+});
 unregisterSW();
-scanLocalStorage();
 </script>
 </body>
 </html>

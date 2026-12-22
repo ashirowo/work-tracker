@@ -6,7 +6,7 @@ import { TR, normLang } from './translations.js';
 import { buildRulesRows } from './calc.js';
 import { DEFAULT_PROFILE, isUsableProfile } from './profile.js';
 import { needsNightSchedule } from './profile-v2.js';
-import { showExportToast } from './export.js';
+import { showSnackbar } from './ui/snackbar.js';
 import { pad, mkds, pd, dowOf, isSun, isSat, getMonday } from './core/dates.js';
 import { isZeroDay } from './domain/log-entries.js';
 import { shiftForIn, applyAnchor, recentAnchorsFixedDay } from './domain/shift-pattern.js';
@@ -260,7 +260,7 @@ if(S.lang!==ld('wt4_lang',S.lang)) sv('wt4_lang',S.lang);
 // degrade to English strings; it must never throw, because t() runs before the
 // first paint and taking it down takes down the whole app with it.
 function t(k,...a){const fn=(TR[S.lang]||TR.en)[k];return typeof fn==='function'?fn(...a):(fn||k);}
-// Success feedback uses the same floating toast as exports (showExportToast):
+// Success feedback uses the same floating toast as exports (showSnackbar):
 // a self-dismissing checkmark pill at the bottom of the screen, instead of an
 // inline message inside the card. Call sites may pass either a ready-made
 // message string (e.g. t('wageSaved')) or one of the keys mapped below.
@@ -277,38 +277,11 @@ const _SUCCESS_MSG={
 function showSuccess(val){
   const msg=_SUCCESS_MSG[val]?_SUCCESS_MSG[val]():val;
   render();
-  if(msg) showExportToast(msg);
+  if(msg) showSnackbar(msg);
 }
 
-// ── Interactive undo toast ──────────────────────────────────────────────────
-// Like showExportToast, but carries an "Undo" action button and stays a little
-// longer so the user has time to react. Used by the week-shift flip so a tap
-// that re-alternates every following week is always recoverable.
-let _undoToastTimer=null;
 function showUndoToast(message,onUndo){
-  document.getElementById('undo-toast')?.remove();
-  clearTimeout(_undoToastTimer);
-
-  const el=document.createElement('div');
-  el.id='undo-toast';
-  el.className='undo-toast';
-  el.innerHTML=`<svg class="undo-toast__ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/></svg>`+
-    `<span class="undo-toast__msg">${message}</span>`+
-    `<button type="button" class="undo-toast__btn">${t('undo')}</button>`;
-  document.body.appendChild(el);
-
-  const dismiss=()=>{
-    el.classList.remove('undo-toast--visible');
-    setTimeout(()=>el.remove(),220);
-  };
-  el.querySelector('.undo-toast__btn').addEventListener('click',()=>{
-    clearTimeout(_undoToastTimer);
-    dismiss();
-    onUndo?.();
-  });
-
-  requestAnimationFrame(()=>el.classList.add('undo-toast--visible'));
-  _undoToastTimer=setTimeout(dismiss,4500);
+  showSnackbar(message, { type:'undo', actionLabel:t('undo'), onAction:onUndo });
 }
 function isHolAuto(){return S.holAuto!==false;}
 function getTaxPct(){return S.taxRate;} // percentage for display (e.g. 3.3)
@@ -428,8 +401,18 @@ function render(){
     document.getElementById('app').innerHTML=buildApp();
     attachListeners();
   }
-  if(S.modal)buildModal(modalCtx());
-  if(S.wageModal)buildWageModal(modalCtx());
+  // Sync and holiday fetches can finish mid-edit. Keep the live inputs
+  // and focus, then refresh the page behind the editor when it closes.
+  if(S.modal){
+    if(S.modal.refreshPreview){
+      S.modal.refreshOnClose=true;
+      S.modal.refreshPreview();
+    }else buildModal(modalCtx());
+  }
+  if(S.wageModal){
+    if(document.getElementById('wage-modal-ov')) S.wageModal.refreshOnClose=true;
+    else buildWageModal(modalCtx());
+  }
   if(S.resetModal)buildResetModal(modalCtx());
   updateOfflineBanner();
 }
@@ -714,7 +697,7 @@ initOnboarding(onboardingCtx());
     const p = ld('wt4_profile', null);
     if(!p){
       try{ sv('wt4_profile', wizardProfileFrom({ ...WIZ_DEFAULT_RULES(), preset:'kr-factory-2shift' }, null)); }
-      catch(e){ console.warn('[mig] Iljitech-default pin failed — grandfathered rules apply', e); }
+      catch(e){ console.warn('[mig] Iljitech-default pin failed. grandfathered rules apply', e); }
     }
   }
   accountStorage.setItem('wt4_mig_factory_default', 'done');

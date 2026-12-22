@@ -82,7 +82,7 @@ export function updateSyncUI(){
   // When the network is gone, always show the offline icon regardless of
   // what firebase.js reports (it may not have fired its 'offline' event yet).
   const effectiveStatus=isOffline?'offline':status;
-  const tips={synced:'Synced',pending:'Syncing…',offline:'Offline — saved locally',idle:''};
+  const tips={synced:'Synced',pending:'Syncing…',offline:'Offline, saved locally',idle:''};
   // SYNC_ICONS is defined later in module scope (function hoisting isn't in play
   // for const, but updateSyncUI only ever runs after first render, by which time
   // the constant is initialised).
@@ -239,7 +239,7 @@ function buildHdrControls(mini){
   const tabIdx=mini?' tabindex="-1"':'';
   // Sync badge — only shown when signed in; status from firebase.js.
   const ss=getSyncStatus();
-  const ssTip={synced:'Synced',pending:'Syncing…',offline:'Offline — saved locally',idle:''}[ss]||'';
+  const ssTip={synced:'Synced',pending:'Syncing…',offline:'Offline, saved locally',idle:''}[ss]||'';
   const syncHTML=currentUser()
     ?`<span class="sync-badge sync-badge--${ss}" title="${ssTip}" aria-label="${ssTip}">${SYNC_ICONS[ss]||SYNC_ICONS.synced}</span>`
     :'';

@@ -26,7 +26,7 @@ import { pd, getMonday } from '../core/dates.js';
 import { obxWorkplaceHTML, obxWireWorkplace, obxNightHTML, obxWireNight, obxNeedsSchedPage } from '../ui/workplace-form.js';
 import { wireShareCodeInput, shareLookupByCode, shmEmptyHTML, shmFoundHeadHTML } from '../ui/share-widgets.js';
 import { WZI, SHM_IC_SEARCH } from '../ui/icons.js';
-import { escHTML } from '../ui/dom.js';
+import { escHTML, wageInputAttrs } from '../ui/dom.js';
 import { TR } from '../translations.js';
 
 export function initOnboarding(ctx){
@@ -383,7 +383,7 @@ export function initOnboarding(ctx){
           <label class="obx-field-label" for="ob-wage-in">${ot('obWageLabel')}</label>
           <div class="obx-input-wrap">
             <span class="obx-input-affix">₩</span>
-            <input class="obx-input obx-input--wage" id="ob-wage-in" type="number" inputmode="numeric" value="${OB.wage}" min="0" step="100">
+            <input class="obx-input obx-input--wage" id="ob-wage-in" ${wageInputAttrs} value="${OB.wage}">
           </div>
         </div>
         <div class="obx-field" style="--i:4">
@@ -849,8 +849,7 @@ export function initOnboarding(ctx){
     const wageIn=document.getElementById('ob-wage-in');
     if(wageIn){
       wageIn.addEventListener('input',()=>{
-        const v=parseInt(wageIn.value);
-        if(!isNaN(v)&&v>=0){ OB.wage=v; saveOBState(); updatePreview(); }
+        if(wageIn.validity.valid){ OB.wage=Number(wageIn.value); saveOBState(); updatePreview(); }
       });
     }
     // Deduction-mode switch: Tax ↔ 4 Insurances (mirrors Settings)
@@ -944,7 +943,8 @@ export function initOnboarding(ctx){
       if(OB.step===2 && !obCanProceed()) return;
       if(OB.step===5){
         const wIn=document.getElementById('ob-wage-in');
-        if(wIn){ const v=parseInt(wIn.value); if(!isNaN(v)&&v>=0) OB.wage=v; }
+        if(!wIn?.reportValidity()) return;
+        OB.wage=Number(wIn.value);
         const tIn=document.getElementById('ob-tax-in');
         if(tIn){ let v=parseFloat(tIn.value); if(!isNaN(v)){ v=Math.min(45,Math.max(0,v)); OB.taxRate=v; } }
       }
@@ -960,6 +960,7 @@ export function initOnboarding(ctx){
 
   // ── Apply onboarding choices and finish ─────────────────────────────────────
   function completeOnboarding(){
+    if(!/^[0-9]{1,6}$/.test(OB.wage)){ transitionTo(5,-1); return; }
     // 1. Save language
     sv('wt4_lang', OB.lang);
     S.lang = OB.lang;
@@ -1032,13 +1033,13 @@ export function initOnboarding(ctx){
           }
         }
         sv('wt4_profile', p);
-      }catch(e){ console.warn('[share] imported profile save failed — default rules apply', e); }
+      }catch(e){ console.warn('[share] imported profile save failed. default rules apply', e); }
     }else if(!cloudWasPulled || ld('wt4_profile', null) === null){
       // Compile and store the pay profile from the wizard answers. Cloud
       // users keep their existing synced profile; a compile failure falls
       // back to the default rules and never blocks onboarding.
       try{ sv('wt4_profile', wizardProfileFrom(OB.rules, OB.pattern)); }
-      catch(e){ console.warn('[wiz] profile compile failed — default rules apply', e); }
+      catch(e){ console.warn('[wiz] profile compile failed. default rules apply', e); }
     }
 
     // 4. Save tax rate — always (it's the fallback the user can switch back to)

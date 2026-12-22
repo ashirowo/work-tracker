@@ -1,10 +1,11 @@
+import { showSnackbar } from './ui/snackbar.js';
 import { accountStorage } from './core/account-storage.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // export.js — CSV + PDF export for Shiftr
 //
 // Consumed by app.js's Settings tab (buildExportCardInline renders the card UI;
 // this module supplies the data + file generation): buildRows / monthsWithData /
-// exportCSV / exportPDF / showExportToast.
+// exportCSV / exportPDF.
 //
 // DEPENDENCIES: none required up front — CSV is a plain Blob download with no
 //   external libraries. PDF is generated as a real binary client-side; the
@@ -260,34 +261,6 @@ export function buildRows(fromYM, toYM, lang = getLang()) {
   return rows;
 }
 
-// ── Export confirmation toast ────────────────────────────────────────────────
-// Mobile browsers are inconsistent about confirming a download happened:
-// Android Chrome shows its own "Download complete" notification, but iOS
-// Safari often just opens the file inline with no visible save cue, and an
-// installed PWA has no browser chrome at all to show a download bar. So we
-// show our own lightweight, self-dismissing confirmation rather than relying
-// on the OS/browser to tell the user anything.
-let _toastHideTimer = null;
-export function showExportToast(message) {
-  document.getElementById('exp-toast')?.remove();
-  clearTimeout(_toastHideTimer);
-
-  const el = document.createElement('div');
-  el.id = 'exp-toast';
-  el.className = 'exp-toast';
-  el.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span>${message}</span>`;
-  document.body.appendChild(el);
-
-  // Add the visible class on the next frame so the fade-in actually animates
-  // instead of snapping straight to its end state.
-  requestAnimationFrame(() => el.classList.add('exp-toast--visible'));
-
-  _toastHideTimer = setTimeout(() => {
-    el.classList.remove('exp-toast--visible');
-    setTimeout(() => el.remove(), 220);
-  }, 2800);
-}
-
 // ── Apply export filter options to a rows array ───────────────────────────────
 // Returns a new rows array with OT stripped/recalculated and holiday rows
 // handled correctly. Called by both exportCSV and exportPDF so the logic
@@ -407,7 +380,7 @@ export function exportCSV(fromYM, toYM, opts = {}) {
   a.download = `shiftr-${fromYM}-to-${toYM}.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
-  showExportToast(t('exportSavedToast', a.download));
+  showSnackbar(t('exportSavedToast', 'CSV'));
 }
 
 // ── PDF export — real client-side PDF generation ─────────────────────────────
@@ -713,7 +686,7 @@ function buildHeaderHTML(lang, periodLabel, generatedDate) {
 function buildContHeaderHTML(lang, periodLabel, pageNum, totalPages) {
   return `
     <div class="cont-header">
-      <span><b>Shiftr</b> — ${tFor(lang, 'exportReportTitle')}</span>
+      <span><b>Shiftr</b> · ${tFor(lang, 'exportReportTitle')}</span>
       <span>${periodLabel} · ${pageNum}/${totalPages}</span>
     </div>`;
 }
@@ -863,8 +836,8 @@ function buildRowHTML(lang, r, idx, includeEarnings = true) {
       <td class="td-date">${r.date}</td>
       <td class="td-day">${r.dayOfWeek}</td>
       <td class="td-type">${r.type}${holBadge}${autoBadge}</td>
-      <td class="td-num">${r.regHrs > 0 ? r.regHrs : (r.autoCredit ? '8*' : '—')}</td>
-      <td class="td-num">${r.otHrs > 0 ? r.otHrs : '—'}</td>
+      <td class="td-num">${r.regHrs > 0 ? r.regHrs : (r.autoCredit ? '8*' : '–')}</td>
+      <td class="td-num">${r.otHrs > 0 ? r.otHrs : '–'}</td>
       <td class="td-num eff">${r.effHrs.toFixed(2)}</td>
       <td class="td-num">${fmtKRW(r.hourlyRate)}</td>
       ${includeEarnings ? `
@@ -1039,7 +1012,7 @@ export async function exportPDF(fromYM, toYM, lang = getLang(), opts = {}) {
     });
     const pdfFilename = `shiftr-${fromYM}-to-${toYM}.pdf`;
     pdf.save(pdfFilename);
-    showExportToast(t('exportSavedToast', pdfFilename));
+    showSnackbar(t('exportSavedToast', 'PDF'));
 
   } finally {
     document.body.removeChild(root);

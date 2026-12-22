@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" referrerpolicy="no-referrer">
-<link rel="stylesheet" href="./style.css?v=2.9.6">
+<link rel="stylesheet" href="./style.css?v=2.9.11">
 <link rel="manifest" href="./manifest.json?v=2.0.4">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -93,11 +93,6 @@
 
   if (!('serviceWorker' in navigator)) return; // unsupported browser
 
-  // Was this page already being served BY a service worker when it loaded?
-  // On a first-ever visit this is null — there's nothing to "update" yet, so
-  // the SW taking control for the first time must not trigger a reload.
-  var hadController = !!navigator.serviceWorker.controller;
-
   window.addEventListener('load', function () {
     navigator.serviceWorker.register('./sw.js', { scope: './' })
       .then(function (reg) {
@@ -108,7 +103,7 @@
           if (!newWorker) return;
           newWorker.addEventListener('statechange', function () {
             if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-              console.log('[SW] New version available. Reload to update.');
+              console.log('[SW] Update ready. Close all Shiftr tabs and reopen to update.');
             }
           });
         });
@@ -116,21 +111,10 @@
       .catch(function (err) {
         console.warn('[SW] Registration failed:', err);
       });
-
-    // When a new SW takes over an ALREADY-controlled page, reload so all
-    // assets are fresh. Skip the reload on a first-time install: clients.claim()
-    // fires controllerchange even when there was no prior controller, and
-    // reloading in that case just repeats the same first load pointlessly
-    // (the double/triple-load-on-first-visit bug).
-    var refreshing = false;
-    navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (!hadController) { hadController = true; return; }
-      if (!refreshing) { refreshing = true; window.location.reload(); }
-    });
   });
 }());
 </script>
 
-<script type="module" src="./app.js?v=2.5.9"></script>
+<script type="module" src="./app.js?v=2.5.11"></script>
 </body>
 </html>

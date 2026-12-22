@@ -1,3 +1,4 @@
+import { showSnackbar } from '../snackbar.js';
 import { accountStorage } from '../../core/account-storage.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // ui/views/settings.js — the Settings tab (Phase 8e).
@@ -24,7 +25,7 @@ import { activeWageIdx } from '../../domain/wage-history.js';
 import { DEFAULT_INSURANCE } from '../../domain/deductions.js';
 import { ruleRowsHTML } from '../icons.js';
 import { animateStatsHero } from '../motion.js';
-import { buildRows, exportCSV, exportPDF, showExportToast, monthsWithData as expMonthsWithData } from '../../export.js';
+import { buildRows, exportCSV, exportPDF, monthsWithData as expMonthsWithData } from '../../export.js';
 
 // Bound from ctx on each render/wire:
 let S, t, render, sv, scheduleSync, today,
@@ -709,7 +710,7 @@ function buildExportCardInline(){
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="9" y2="17"/><line x1="15" y1="13" x2="15" y2="17"/><line x1="12" y1="13" x2="12" y2="17"/></svg>
         </div>
         <div class="sexp-chip-body">
-          <div class="sexp-chip-val" id="sexp-kpi-size">—</div>
+          <div class="sexp-chip-val" id="sexp-kpi-size">…</div>
           <div class="sexp-chip-lbl" id="sexp-kpi-size-sub">${t('expStatSize')||'Est. size'}</div>
         </div>
       </div>
@@ -1359,7 +1360,7 @@ export function wireSettings(ctx){
   if(holOnBtn)holOnBtn.addEventListener('click',()=>{
     smoothHolToggle(true);                          // slide the knob now
     S.holAuto=true;sv('wt4_hol_auto',true);scheduleSync();
-    showExportToast(t('holAutoSaved'));             // toast without an immediate re-render
+    showSnackbar(t('holAutoSaved'));             // toast without an immediate re-render
     setTimeout(render,HOL_TOGGLE_MS);               // refresh stats after the slide
   });
   if(holOffBtn)holOffBtn.addEventListener('click',()=>{
@@ -1398,7 +1399,7 @@ export function wireSettings(ctx){
     });
     if(changed) saveLogs(logs);
     S.holAuto=false;sv('wt4_hol_auto',false);scheduleSync();
-    showExportToast(t('holAutoSaved'));             // toast without an immediate re-render
+    showSnackbar(t('holAutoSaved'));             // toast without an immediate re-render
     setTimeout(render,HOL_TOGGLE_MS);               // refresh stats after the slide
   });
 
@@ -1795,17 +1796,7 @@ export function wireSettings(ctx){
       refreshCustomDates();refreshCustomLists();
     });
 
-    // ── Error toast ─────────────────────────────────────────────────────────────────────────────────
-    function showErrToast(msg){
-      document.getElementById('exp-toast-err')?.remove();
-      const el=document.createElement('div');
-      el.id='exp-toast-err';
-      el.style.cssText='position:fixed;bottom:24px;left:50%;transform:translate(-50%,12px);background:var(--danger-bg);border:1px solid var(--danger);color:var(--danger);padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;z-index:9999;opacity:0;transition:opacity 0.2s,transform 0.2s;pointer-events:none;max-width:88vw;';
-      el.innerHTML=`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span>${msg}</span>`;
-      document.body.appendChild(el);
-      requestAnimationFrame(()=>{el.style.opacity='1';el.style.transform='translate(-50%,0)';});
-      setTimeout(()=>{el.style.opacity='0';setTimeout(()=>el.remove(),220);},3200);
-    }
+    const showErrToast = msg => showSnackbar(msg, { type:'error' });
 
     // ── Unified export button ────────────────────────────────────────────────────────────────────────────
     const EXPORT_BTN_INNER=doExportBtn.innerHTML;
@@ -1820,13 +1811,13 @@ export function wireSettings(ctx){
       if(_expFormat==='csv'){
         _exporting=true;doExportBtn.disabled=true;
         try{ exportCSV(_from,_to,opts); }
-        catch(e){ console.warn('[export] CSV failed:',e); showErrToast(t('exportPDFError')||'Export failed. Please try again.'); }
+        catch(e){ console.warn('[export] CSV failed:',e); showErrToast(t('exportError', 'CSV')); }
         finally{ _exporting=false; doExportBtn.disabled=false; }
       }else{
         _exporting=true;doExportBtn.disabled=true;
         doExportBtn.innerHTML=`<svg class="exp-spin" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-9-9"/></svg>${t('exportPDFGenerating')||'Generating PDF…'}`;
         try{ await exportPDF(_from,_to,_lang,opts); }
-        catch(err){ console.warn('[export] PDF failed:',err); showErrToast(t('exportPDFError')||"Couldn't generate PDF. Check your connection and try again."); }
+        catch(err){ console.warn('[export] PDF failed:',err); showErrToast(t('exportError', 'PDF')); }
         finally{ _exporting=false; doExportBtn.disabled=false; doExportBtn.innerHTML=EXPORT_BTN_INNER; }
       }
     });

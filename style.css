@@ -85,6 +85,8 @@
   --space-6:24px;
   --space-8:32px;
   --space-10:40px;
+  --card-gap:10px;
+  --section-gap:var(--space-3);
 
   /* Radius scale */
   --radius-xs:6px;
@@ -918,9 +920,7 @@ body.modal-open{overflow:hidden;touch-action:none;}
 }
 .wm-input[type="date"]::-webkit-calendar-picker-indicator:hover{opacity:0.9;}
 /* Number field: strip native spinners for a cleaner look */
-.wm-input[type="number"]::-webkit-outer-spin-button,
-.wm-input[type="number"]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
-.wm-input[type="number"]{appearance:textfield;-moz-appearance:textfield;padding-right:46px;}
+#wm-amount{padding-right:46px;}
 
 .wm-actions{display:flex;gap:12px;align-items:stretch;}
 .wm-btn-cancel{
@@ -2804,8 +2804,9 @@ body.modal-open .hdr-mini{pointer-events:none;}
 .ov-bottom-row{
   display:grid;
   grid-template-columns:1fr 1fr;
-  gap:10px;
+  gap:var(--card-gap);
 }
+.ov-bottom-row .ov-panel{margin-bottom:0;}
 
 /* Panel base — overrides .card for this context */
 .ov-panel{
@@ -3015,8 +3016,7 @@ body.modal-open .hdr-mini{pointer-events:none;}
 }
 
 @media(max-width:600px){
-  .ov-bottom-row{grid-template-columns:1fr;gap:10px;}
-  .ov-bottom-row .ov-panel{ margin-bottom:0; }
+  .ov-bottom-row{grid-template-columns:1fr;}
 }
 
 /* Day shift badge — override color in light mode to match Best Month card gold */
@@ -3199,7 +3199,7 @@ body.modal-open .hdr-mini{pointer-events:none;}
 .ov-wrap{
   display:flex;
   flex-direction:column;
-  gap:12px;
+  gap:var(--section-gap);
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -3230,7 +3230,7 @@ body.modal-open .hdr-mini{pointer-events:none;}
 
 /* ── The ghosted dashboard — recognizable but clearly inactive ── */
 .ovb-stage{
-  display:flex;flex-direction:column;gap:12px;padding-bottom:24px;
+  display:flex;flex-direction:column;gap:var(--section-gap);padding-bottom:24px;
   pointer-events:none;user-select:none;
   opacity:0.7;filter:saturate(0.78) blur(1px);
   transition:opacity 0.45s ease,filter 0.45s ease;
@@ -3601,7 +3601,7 @@ body.modal-open .hdr-mini{pointer-events:none;}
 .ov-stat4-row{
   display:grid;
   grid-template-columns:repeat(4,1fr);
-  gap:10px;
+  gap:var(--card-gap);
 }
 
 /* Base card */
@@ -5111,41 +5111,6 @@ body.modal-open .hdr-mini{pointer-events:none;}
   .sexp-export-divider{ display:none; }
   .sexp-export-divider + .sexp-export-btn{ margin-top:20px; }
 }
-
-/* ══════════════════════════════════════════════════════════════════════════════
-   EXPORT CONFIRMATION TOAST
-   Self-dismissing confirmation shown after a CSV/PDF download is triggered.
-   Mobile browsers don't reliably surface their own "download complete" UI —
-   Android Chrome does, but iOS Safari often just opens the file inline with
-   no visible "saved" cue, and an installed PWA has no browser chrome at all
-   to show a download bar. So the app shows its own confirmation instead of
-   relying on the OS/browser.
-   ══════════════════════════════════════════════════════════════════════════════ */
-.exp-toast{
-  position:fixed;
-  left:50%;
-  bottom:max(20px, env(safe-area-inset-bottom));
-  transform:translate(-50%, 10px);
-  display:flex;
-  align-items:center;
-  gap:8px;
-  padding:11px 16px;
-  background:var(--bg-card2);
-  border:1px solid rgba(52,212,122,0.25);
-  border-radius:var(--radius-md);
-  box-shadow:var(--shadow);
-  font-size:var(--fs-300);
-  font-weight:600;
-  color:var(--text);
-  max-width:calc(100vw - 32px);
-  opacity:0;
-  z-index:10000;
-  transition:opacity var(--dur-base) ease, transform var(--dur-base) var(--ease-out);
-  pointer-events:none;
-}
-.exp-toast svg{flex-shrink:0;color:var(--success);}
-.exp-toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.exp-toast--visible{opacity:1;transform:translate(-50%, 0);}
 
 .exp-preset-row {
   display: flex;
@@ -6915,24 +6880,15 @@ tr.wage-row--editing td{background:var(--primary-glow);}
    SETTINGS v2 — Exact mockup match
    ══════════════════════════════════════════════════════════════════════════════ */
 /* ── Row grids ── */
-.s3-row{
+.s1-row,.s2-row,.s3-row{
   display:grid;
-  grid-template-columns:repeat(3,1fr);
-  gap:14px;
-  margin-bottom:14px;
+  gap:var(--card-gap);
 }
-.s2-row{
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:14px;
-  margin-bottom:14px;
-}
-/* Single full-width row (Insurance card lives here, below the 3-up s3-row) */
-.s1-row{
-  display:grid;
-  grid-template-columns:1fr;
-  gap:14px;
-  margin-bottom:14px;
+.s3-row{grid-template-columns:repeat(3,1fr);}
+.s2-row{grid-template-columns:1fr 1fr;}
+.s1-row{grid-template-columns:1fr;}
+.s1-row,.s2-row,.s3-row,.s3-card--rules{
+  margin-bottom:var(--section-gap);
 }
 
 /* ── Deduction cards: exactly one of Tax / Insurance is "active" ──────────────
@@ -7090,7 +7046,6 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   -webkit-backdrop-filter:blur(24px) saturate(150%);
   position:relative;
   overflow:hidden;
-  margin-bottom:14px;
 }
 [data-theme="light"] .s3-card{
   box-shadow:0 2px 14px rgba(20,30,80,0.07),0 1px 0 rgba(255,255,255,0.9);
@@ -7102,15 +7057,6 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   background:radial-gradient(circle at top right,rgba(108,134,255,0.07) 0%,transparent 70%);
   border-radius:0 20px 0 0;
   pointer-events:none;z-index:0;
-}
-/* Full-width single-row cards */
-.s3-card--rules,.s3-card--danger{
-  margin-bottom:14px;
-}
-/* Extra breathing room between the Wage Calculation Rules card and the
-   Danger Zone card below it (28px instead of the default 14px). */
-.s3-card--rules{
-  margin-bottom:28px;
 }
 
 /* ── Eyebrow (icon badge + label) ── */
@@ -9458,21 +9404,24 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 
 
 /* ══════════════════════════════════════════════════════════════════════════
-   BANNERS & TOASTS — offline banner, export toast, undo toast
+   BANNERS & TOASTS — offline banner and snackbars
    ══════════════════════════════════════════════════════════════════════════ */
 
-/* ── Interactive undo toast (week-shift flip) ────────────────────────────────
-   Mirrors .exp-toast's placement/animation but carries a tappable Undo action.
-   Sized and spaced for comfortable thumb use on mobile. */
-.undo-toast{
+/* Shared success, error and undo snackbars */
+.snackbar{
+  width:max-content;
+  min-height:calc(36px + 1.2em);
+  touch-action:pan-y pinch-zoom;
+  user-select:none;
+  -webkit-user-select:none;
   position:fixed;
   left:50%;
   bottom:max(20px, env(safe-area-inset-bottom));
-  transform:translate(-50%, 10px);
+  transform:translate(calc(-50% + var(--swipe, 0px)), 10px);
   display:flex;
   align-items:center;
   gap:10px;
-  padding:10px 10px 10px 16px;
+  padding:10px 16px;
   background:var(--bg-card2);
   border:1px solid var(--border-strong,rgba(124,147,255,0.22));
   border-radius:var(--radius-lg);
@@ -9488,13 +9437,22 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   backdrop-filter:blur(12px) saturate(150%);
   -webkit-backdrop-filter:blur(12px) saturate(150%);
 }
-.undo-toast--visible{opacity:1;transform:translate(-50%, 0);pointer-events:auto;}
-.undo-toast__ico{flex-shrink:0;color:var(--primary);}
-.undo-toast__msg{
+.snackbar--undo{padding-right:10px;}
+@media (hover:hover) and (pointer:fine){
+  .snackbar{cursor:pointer;}
+}
+.snackbar--visible,.snackbar--swiped{transform:translate(calc(-50% + var(--swipe, 0px)), 0);}
+.snackbar--visible{opacity:var(--swipe-opacity,1);pointer-events:auto;}
+.snackbar--swiped{transition-duration:120ms;}
+.snackbar.snackbar--dragging{transition:none;}
+.snackbar--success .snackbar__ico{color:var(--success);}
+.snackbar--error .snackbar__ico{color:var(--danger);}
+.snackbar__ico{flex-shrink:0;color:var(--primary);}
+.snackbar__msg{
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   min-width:0;
 }
-.undo-toast__btn{
+.snackbar__btn{
   flex-shrink:0;
   border:none;
   background:var(--primary-bg,rgba(124,147,255,0.14));
@@ -9508,13 +9466,13 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   transition:background var(--dur-fast) ease, transform var(--dur-fast) ease;
   -webkit-tap-highlight-color:transparent;
 }
-.undo-toast__btn:hover{background:var(--primary-glow,rgba(124,147,255,0.28));}
-.undo-toast__btn:active{transform:scale(0.95);}
+.snackbar__btn:hover{background:var(--primary-glow,rgba(124,147,255,0.28));}
+.snackbar__btn:active{transform:scale(0.95);}
 @media (max-width:420px){
-  .undo-toast{width:calc(100vw - 24px);font-size:var(--fs-300);}
+  .snackbar{width:calc(100vw - 32px);}
 }
 @media (prefers-reduced-motion: reduce){
-  .undo-toast{transition:opacity var(--dur-fast) ease;}
+  .snackbar{transition:opacity var(--dur-fast) ease;}
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
@@ -10362,11 +10320,12 @@ tr.wage-row--editing td{background:var(--primary-glow);}
     mask-image:var(--nav-fade-mask);
   }
 
-  /* Reserve the bar's height so the footer and the last card clear it. Now
-     also the float gap — the bar no longer starts at the viewport edge. */
-  .app{
-    padding-bottom:calc(var(--nav-h) + var(--nav-float) + env(safe-area-inset-bottom) + var(--space-5));
+  /* Keep content and snackbars above the floating navigation bar. */
+  :root{
+    --nav-clearance:calc(var(--nav-h) + var(--nav-float) + env(safe-area-inset-bottom,0px));
   }
+  .app{padding-bottom:calc(var(--nav-clearance) + var(--space-5));}
+  .snackbar{bottom:calc(var(--nav-clearance) + var(--space-3));}
 
   /* A sheet covers the nav, so the two must not both claim the safe area. */
   body.modal-open .tab-row{

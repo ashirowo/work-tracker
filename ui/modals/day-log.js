@@ -24,7 +24,7 @@ export function buildModal(ctx){
   const{date,existing}=S.modal;
   const holDay=isHol(date),sun=isSun(date)&&!isHol(date),sat=isSat(date)&&!isHol(date);
   const weekShift=shiftFor(date);
-  const wage=wageFor(date),dn=t('dn'),mn=t('mn'),dw=dowOf(date);
+  const dn=t('dn'),mn=t('mn'),dw=dowOf(date);
   const dObj=pd(date);
 
   // ── Local modal state (never stored in S) ──────────────────────────────────
@@ -51,6 +51,8 @@ export function buildModal(ctx){
   // the disclosure stays open across refreshes and the net value can animate.
   let _lastNet=null;
   function refreshPreview(){
+    const wage=wageFor(date);
+    document.getElementById('wm2-rate').textContent='₩'+wage.toLocaleString();
     const r = ms.shift==='double' ? 0 : getReg();
     const o = getOT();
     const c = calcWage(date,r,o,wage,ms.shift,ms.holCredit);
@@ -140,7 +142,7 @@ export function buildModal(ctx){
     </div>
     <div class="wm2-eff" style="border-top:none;margin-top:2px;padding-top:0;">
       <span>${t('rateLabel')}</span>
-      <span class="wm2-eff-val" style="color:var(--text-muted);">₩${wage.toLocaleString()}</span>
+      <span class="wm2-eff-val" id="wm2-rate" style="color:var(--text-muted);"></span>
     </div>
     <div class="wm2-disc" id="wm2-disc">
       <button type="button" class="wm2-disc-btn" id="wm2-disc-btn" aria-expanded="false">
@@ -227,6 +229,7 @@ export function buildModal(ctx){
     </div>
   </div>`;
   document.body.appendChild(ov);
+  S.modal.refreshPreview=refreshPreview;
   refreshPreview(); // first paint of the live values
 
   // ── Wire events — all update modal DOM only, never call render() ───────────
@@ -355,7 +358,7 @@ export function buildModal(ctx){
     const sh=ms.shift;
     const r=sh==='double'?0:getReg();
     const o=getOT();
-    const c=calcWage(date,r,o,wage,sh,ms.holCredit);
+    const c=calcWage(date,r,o,wageFor(date),sh,ms.holCredit);
     const logs=getLogs();
     const override=sh!==weekShift?sh:undefined;
     const creditOverride=(holDay && ms.holCredit!==undefined && ms.holCredit!==isHolAuto())
@@ -384,10 +387,9 @@ function closeModal(changed){
   const ret = S.modal?._returnToAllShifts;
   animateModalClose('#modal-ov', () => {
     document.body.classList.remove('modal-open');
+    const refresh = changed || ret || S.modal?.refreshOnClose;
     S.modal=null;
-    // Only re-render the app when the modal actually changed data (save/delete).
-    // Cancel / backdrop / Escape close without a render to avoid a jarring repaint.
-    if (changed || ret) render();
+    if (refresh) render();
     if (ret) openAllShifts(ret); // restore the saved view state
   });
 }

@@ -151,7 +151,7 @@ export function createHolidayService({ holidays, holidaysKo, onUpdate }){
           try{
             const res = await fetch(url);
             if(!res.ok){
-              if(res.status === 429) console.warn('[holidays] Rate limited for', year, mm, '— will retry later');
+              if(res.status === 429) console.warn('[holidays] Rate limited for', year, mm, 'will retry later');
               return {enObj:{}, koObj:{}};
             }
             const xml = await res.text();

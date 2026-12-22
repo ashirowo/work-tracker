@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Shiftr — Data Rescue</title>
+<title>Shiftr Data Rescue</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -204,7 +204,7 @@
       📋 Copy Backup to Clipboard
     </button>
     <div class="copy-feedback" id="copy-feedback"></div>
-    <p class="small">Copy this, paste it into Samsung Notes or any text app. Keep it safe — you'll paste it back after clearing site data.</p>
+    <p class="small">Copy this, paste it into Samsung Notes or any text app. Keep it safe. You'll paste it back after clearing site data.</p>
   </div>
 
   <div class="card">
@@ -275,13 +275,13 @@ async function unregisterSW() {
 
     if (regs.length === 0) {
       statusEl.className = 'status status--ok';
-      statusEl.innerHTML = '<div class="dot dot--green"></div><span>No service worker registered — you\'re clear</span>';
+      statusEl.innerHTML = '<div class="dot dot--green"></div><span>No service worker registered</span>';
       return;
     }
 
     // Show what we found
     statusEl.className = 'status status--warn';
-    statusEl.innerHTML = `<div class="dot dot--yellow"></div><span>Found ${regs.length} service worker(s) — unregistering now...</span>`;
+    statusEl.innerHTML = `<div class="dot dot--yellow"></div><span>Found ${regs.length} service worker(s). Unregistering now…</span>`;
     unregBtn.style.display = 'none';
 
     // Unregister all

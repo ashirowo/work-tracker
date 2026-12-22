@@ -21,7 +21,7 @@ import { buildRulesRows } from '../../calc.js';
 import { WZI, SHM_IC_CHECK, SHM_IC_SEARCH } from '../icons.js';
 import { escHTML, animateModalClose } from '../dom.js';
 import { attachSheetGestures } from '../motion.js';
-import { showExportToast } from '../../export.js';
+import { showSnackbar } from '../snackbar.js';
 
 // Bound from ctx on each open:
 let S, render, sv, getProfile, isHolAuto, getActiveDeductionPct, getDeductionNoun,
@@ -76,7 +76,7 @@ export function buildWorkplaceModal(ctx){
     animateModalClose('#wp-modal-ov',()=>{
       document.body.classList.remove('modal-open');
       render();               // rules card reflects the new profile
-      showExportToast(W('saved'));
+      showSnackbar(W('saved'));
     });
   });
   // Focus the panel so Escape works immediately, without scrolling the page.
@@ -108,7 +108,7 @@ async function copyToClipboard(text,toast){
     try{ document.execCommand('copy'); }catch(e2){}
     ta.remove();
   }
-  if(toast) showExportToast(toast);   // omitted when the button gives inline feedback
+  if(toast) showSnackbar(toast);   // omitted when the button gives inline feedback
 }
 
 // ── Share workplace ───────────────────────────────────────────────────────────
@@ -137,7 +137,7 @@ export function buildShareModal(ctx){
         a.download='shiftr-workplace-'+today()+'.json';
         document.body.appendChild(a);a.click();a.remove();
         setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-        showExportToast(W('bkDone'));
+        showSnackbar(W('bkDone'));
       }catch(e){ console.warn('[share] backup failed',e); }
     });
   };
@@ -447,7 +447,7 @@ export function buildImportModal(ctx,prefill,opts){
     animateModalClose('#im-modal-ov',()=>{
       document.body.classList.remove('modal-open');
       render();                                      // rules card reflects the import
-      showExportToast(needsSched?W('imSchedNote'):W('imported'));
+      showSnackbar(needsSched?W('imSchedNote'):W('imported'));
     });
   });
   inp.focus({preventScroll:true});

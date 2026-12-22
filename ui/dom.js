@@ -5,6 +5,10 @@
 // No app state, no imports. More utilities land here as their consumers move.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Text inputs enforce maxlength on mobile and desktop. The pattern also
+// guards values supplied programmatically or restored from older drafts.
+export const wageInputAttrs = 'type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{1,6}" required';
+
 export function animateModalClose(selector, callback) {
   const overlays = document.querySelectorAll(selector);
   if (!overlays.length) { callback(); return; }

@@ -7,16 +7,18 @@
 // verbatim; closeWageModal becomes a local closure over ctx.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { animateModalClose } from '../dom.js';
+import { animateModalClose, wageInputAttrs } from '../dom.js';
 import { attachSheetGestures } from '../motion.js';
 
 export function buildWageModal(ctx){
-  const { S, t, render, getWages, saveWages, getWage, today, showSuccess } = ctx;
-  const closeWageModal=(changed)=>{
+  const { S, t, render, getWages, saveWages, getWage, today, showSuccess, showUndoToast } = ctx;
+  const closeWageModal=(changed, afterClose)=>{
     animateModalClose('#wage-modal-ov', () => {
       document.body.classList.remove('modal-open');
+      const refresh = changed || S.wageModal?.refreshOnClose;
       S.wageModal=null;
-      if(changed) render();
+      if(refresh) render();
+      afterClose?.();
     });
   };
   const{mode,idx}=S.wageModal;
@@ -43,9 +45,18 @@ export function buildWageModal(ctx){
     ov.addEventListener('click',e=>{if(e.target.id==='wage-modal-ov')closeWageModal();});
     document.getElementById('wm-cancel').addEventListener('click',()=>closeWageModal());
     document.getElementById('wm-delete').addEventListener('click',()=>{
-      const updated=wages.filter((_,i)=>i!==idx);
-      saveWages(updated);
-      closeWageModal(true);
+      const latest = getWages();
+      const removed = latest.find(w => w.date === entry.date);
+      if (!removed) return closeWageModal(true);
+      saveWages(latest.filter(w => w.date !== entry.date));
+      closeWageModal(true, () => {
+        showUndoToast(t('wageDeletedToast'), () => {
+          const current = getWages();
+          if (current.some(w => w.date === entry.date)) return;
+          saveWages([...current, removed].sort((a,b) => a.date.localeCompare(b.date)));
+          render();
+        });
+      });
     });
     return;
   }
@@ -89,7 +100,7 @@ export function buildWageModal(ctx){
         <label for="wm-amount">${t('wageAmount')}</label>
         <div class="wm-input-wrap">
           <span class="wm-input-icon wm-input-icon--won" aria-hidden="true">₩</span>
-          <input class="wm-input" id="wm-amount" type="number" value="${defAmount}" min="0" step="100" inputmode="numeric">
+          <input class="wm-input" id="wm-amount" ${wageInputAttrs} value="${defAmount}">
           <span class="wm-input-suffix">${t('perHourUnit')}</span>
         </div>
       </div>
@@ -118,12 +129,13 @@ export function buildWageModal(ctx){
   document.getElementById('wm-cancel').addEventListener('click',()=>closeWageModal());
   document.getElementById('wm-cancel-2')?.addEventListener('click',()=>closeWageModal());
   document.getElementById('wm-save').addEventListener('click',()=>{
-    const amount=parseInt(document.getElementById('wm-amount').value);
+    const wageInput=document.getElementById('wm-amount');
+    if(!wageInput.reportValidity())return;
+    const amount=Number(wageInput.value);
     const date=document.getElementById('wm-date').value;
-    if(isNaN(amount)||amount<0||!date)return;
-    let working=wages.slice();
-    if(mode==='edit'&&idx!==undefined) working=working.filter((_,i)=>i!==idx);
-    working=working.filter(e=>e.date!==date);
+    if(!date)return;
+    // Sync may have inserted other rows since the editor opened.
+    const working=getWages().filter(e=>e.date!==date && e.date!==entry?.date);
     working.push({date,amount});
     working.sort((a,b)=>a.date.localeCompare(b.date));
     saveWages(working);

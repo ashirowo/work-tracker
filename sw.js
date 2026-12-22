@@ -29,7 +29,7 @@
 //  The old cache is deleted in the `activate` handler so stale files are purged.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const CACHE_VERSION   = 'wt4-v163';
+const CACHE_VERSION   = 'wt4-v171';
 const SHELL_CACHE     = `${CACHE_VERSION}-shell`;
 const FONT_CACHE      = `${CACHE_VERSION}-fonts`;
 const CDN_CACHE       = `${CACHE_VERSION}-cdn`;
@@ -60,6 +60,7 @@ const SHELL_ASSETS = [
   './ui/icons.js',
   './ui/header.js',
   './ui/dom.js',
+  './ui/snackbar.js',
   './ui/workplace-form.js',
   './ui/share-widgets.js',
   './ui/modals/holidays.js',
@@ -121,6 +122,8 @@ const FIREBASE_ORIGINS   = [
 // INSTALL — pre-cache the app shell and CDN assets
 // ─────────────────────────────────────────────────────────────────────────────
 self.addEventListener('install', event => {
+  // Let updates wait until the previous worker's tabs close. This also
+  // protects older cached pages that reload on controllerchange.
   event.waitUntil(
     Promise.all([
       // Cache app shell. {cache:'reload'} forces each install-time fetch past
@@ -143,7 +146,7 @@ self.addEventListener('install', event => {
           }
         }
       }),
-    ]).then(() => self.skipWaiting())
+    ])
   );
 });
 

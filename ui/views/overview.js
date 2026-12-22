@@ -33,7 +33,7 @@ function salaryCard(amount=null,count=0){
         <span class="ov-stat4-header-sub">${t('net')}</span>
       </div>
     </div>
-    <div class="ov-stat4-val">${amount??'—'}</div>
+    <div class="ov-stat4-val">${amount??'–'}</div>
     <div class="ov-stat4-foot">
       ${count
         ? `<span class="ov-stat4-badge ov-salary-months"><i class="fa-solid fa-calendar-days"></i> ${t('ovSalaryMonths',count)}</span>`
@@ -251,10 +251,10 @@ export function buildOverview(ctx){
           <div class="ov-stat4-icon ov-stat4-icon--gold"><i class="fa-solid fa-trophy"></i></div>
           <div class="ov-stat4-header-text">
             <span class="ov-stat4-label">${t('ovBestMonth')}</span>
-            <span class="ov-stat4-header-sub">${bestMonthYM?fmtYM(bestMonthYM):'—'}</span>
+            <span class="ov-stat4-header-sub">${bestMonthYM?fmtYM(bestMonthYM):'–'}</span>
           </div>
         </div>
-        <div class="ov-stat4-val ov-stat4-val--gold">${bestMonthYM?ovNum('bestm',monthData[bestMonthYM].net,{pre:'₩',delay:400}):'—'}</div>
+        <div class="ov-stat4-val ov-stat4-val--gold">${bestMonthYM?ovNum('bestm',monthData[bestMonthYM].net,{pre:'₩',delay:400}):'–'}</div>
         ${bestMonthYM?`<div class="ov-stat4-foot ov-stat4-foot--stack">
           ${bestMonthHrs!=null?`<div class="ov-stat4-secondary">${fmtHrs(bestMonthHrs)}${t('hoursUnit')} ${t('ovHoursWorkedShort')}</div>`:''}
           ${bestMonthDays!=null?`<div class="ov-stat4-secondary">${t('dayCount',bestMonthDays)}</div>`:''}
@@ -274,10 +274,10 @@ export function buildOverview(ctx){
           <div class="ov-stat4-icon ov-stat4-icon--teal"><i class="fa-solid fa-gem"></i></div>
           <div class="ov-stat4-header-text">
             <span class="ov-stat4-label">${t('ovHighestDay')}</span>
-            <span class="ov-stat4-header-sub">${allTimeTopDay?allTimeTopDay.ds:'—'}</span>
+            <span class="ov-stat4-header-sub">${allTimeTopDay?allTimeTopDay.ds:'–'}</span>
           </div>
         </div>
-        <div class="ov-stat4-val ov-stat4-val--teal">${allTimeTopDay?ovNum('bestd',allTimeTopDay.net,{pre:'₩',delay:470}):'—'}</div>
+        <div class="ov-stat4-val ov-stat4-val--teal">${allTimeTopDay?ovNum('bestd',allTimeTopDay.net,{pre:'₩',delay:470}):'–'}</div>
         ${allTimeTopDay?`<div class="ov-stat4-foot ov-stat4-foot--stack">
           ${bestDayHrs!=null?`<div class="ov-stat4-secondary">${bestDayHrs}${t('hoursUnit')} ${t('ovHoursWorkedShort')}</div>`:''}
           ${bestDayAbovePct!=null?deltaChip(bestDayAbovePct,t('ovAboveAvg')):''}

@@ -9445,8 +9445,25 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 .snackbar--visible{opacity:var(--swipe-opacity,1);pointer-events:auto;}
 .snackbar--swiped{transition-duration:120ms;}
 .snackbar.snackbar--dragging{transition:none;}
-.snackbar--success .snackbar__ico{color:var(--success);}
-.snackbar--error .snackbar__ico{color:var(--danger);}
+.snackbar--error{
+  --spark-color:var(--danger);
+  --spark-glow:color-mix(in srgb,var(--danger) 24%,transparent);
+}
+:is(.snackbar--success,.snackbar--error) .snackbar__ico{
+  width:20px;
+  height:20px;
+  color:var(--spark-color,var(--success));
+  filter:drop-shadow(0 0 4px var(--spark-glow,var(--success-glow)));
+}
+@media (prefers-reduced-motion:no-preference){
+  :is(.snackbar--success,.snackbar--error).snackbar--visible .snackbar__ico{
+    animation:snackbarSpark 280ms var(--ease-out);
+  }
+  @keyframes snackbarSpark{
+    from{transform:scale(.72) rotate(-20deg);opacity:0;}
+    to{transform:scale(1) rotate(0);opacity:1;}
+  }
+}
 .snackbar__ico{flex-shrink:0;color:var(--primary);}
 .snackbar__msg{
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;

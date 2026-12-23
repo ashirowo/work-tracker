@@ -241,7 +241,8 @@ export function buildRows(fromYM, toYM, lang = getLang()) {
         dayOfWeek: tFor(lang, 'dh')[dowOf(ds)],
         type,
         shift: shift === 'double' ? tFor(lang, 'doubleShift') : shift === 'day' ? tFor(lang, 'dayShift') : tFor(lang, 'nightShift'),
-        shiftKey: shift, // raw 'day'|'night'|'double' for color-coding in the PDF
+        shiftKey: shift,
+        scheduledShift: shift === 'double' ? shiftFor(ds) : shift,
         holiday: isHol ? translateHolidayName(holidays[ds] || '', lang) : '',
         autoCredit,
         regHrs,
@@ -822,6 +823,12 @@ function buildTheadHTML(lang, taxPct, includeEarnings = true) {
 }
 
 function buildRowHTML(lang, r, idx, includeEarnings = true) {
+  const double = r.shiftKey === 'double';
+  const off = r.autoCredit || (!double && !r.regHrs && !r.otHrs);
+  const type = off
+    ? (lang === 'en' ? 'Off Day' : tFor(lang, 'dayOff'))
+    : tFor(lang, 'shiftFull')[r.scheduledShift];
+  const doubleBadge = double ? ` <span>${tFor(lang, 'shiftFull').double}</span>` : '';
   const dow = dowOf(r.date);
   const isSundayRow = dow === 0, isSaturdayRow = dow === 6;
   // Day type drives the row styling — a holiday or Sunday keeps its own colour
@@ -834,8 +841,8 @@ function buildRowHTML(lang, r, idx, includeEarnings = true) {
   return `
     <tr class="${rowClass}${idx % 2 === 0 ? ' even' : ''}">
       <td class="td-date">${r.date}</td>
-      <td class="td-day">${r.dayOfWeek}</td>
-      <td class="td-type">${r.type}${holBadge}${autoBadge}</td>
+      <td class="td-day">${r.dayOfWeek}${doubleBadge}${holBadge}${autoBadge}</td>
+      <td class="td-type">${type}</td>
       <td class="td-num">${r.regHrs > 0 ? r.regHrs : (r.autoCredit ? '8*' : '–')}</td>
       <td class="td-num">${r.otHrs > 0 ? r.otHrs : '–'}</td>
       <td class="td-num eff">${r.effHrs.toFixed(2)}</td>

@@ -1,6 +1,10 @@
+const diamond = `<g transform="rotate(45 12 12)" fill="currentColor">
+    <rect x="3" y="3" width="18" height="18" rx="5" fill-opacity=".12" stroke-opacity=".35" stroke-width="1.25"/>
+    <rect x="7.5" y="7.5" width="9" height="9" rx="2.5" stroke="none"/>
+  </g>`;
 const icons = {
-  success: '<path d="M20 6L9 17l-5-5"/>',
-  error: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/>',
+  success: diamond,
+  error: diamond,
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/>',
 };
 const duration = 4500;

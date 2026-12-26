@@ -1,3 +1,4 @@
+import { LANG_LOCALE } from '../../translations.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // ui/modals/workplace-share.js — workplace editor + share + import modals (P7).
 //
@@ -92,8 +93,7 @@ export function buildWorkplaceModal(ctx){
 // mutate profile data themselves. Import commits via the SAME write the
 // wizard uses (sv('wt4_profile') + scheduleSync) — the engine sees nothing new.
 // ═════════════════════════════════════════════════════════════════════════════
-const SHARE_LOCALE={ko:'ko-KR',en:'en-US',zh:'zh-CN',ja:'ja-JP',id:'id-ID',ru:'ru-RU',th:'th-TH',vi:'vi-VN'};
-const shareFmtDate=ms=>new Date(ms).toLocaleDateString(SHARE_LOCALE[S.lang]||'en-US',{year:'numeric',month:'short',day:'numeric'});
+const shareFmtDate=ms=>new Date(ms).toLocaleDateString(LANG_LOCALE[S.lang]||'en-US',{year:'numeric',month:'short',day:'numeric'});
 // The share link. The code rides the HASH so the SW-cached shell at '/' serves
 // the PWA identically — no server routing, no cache-key changes (Phase 6.4
 // reads it at boot; until then the link still opens the app).

@@ -14,7 +14,7 @@ import { accountStorage } from './core/account-storage.js';
 //   worker afterward, so PDF export keeps working offline too.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { TR } from './translations.js';
+import { TR, LANG_LOCALE, applyLanguage } from './translations.js';
 import { calcWage as calcWageCore } from './calc.js';
 import { DEFAULT_PROFILE, isUsableProfile } from './profile.js';
 import { pad, mkds, pd, dowOf, isSun, isSat, getMonday } from './core/dates.js';
@@ -442,6 +442,10 @@ const PDF_LANG_FONT = {
 };
 
 async function ensurePdfFont(lang) {
+  if (lang === 'ar') {
+    await document.fonts.load('600 14px "Noto Sans Arabic"', 'العربية');
+    return "'Inter', 'Noto Sans Arabic', sans-serif";
+  }
   const cfg = PDF_LANG_FONT[lang];
   if (!cfg) return `'Inter', sans-serif`;
 
@@ -502,7 +506,7 @@ const PDF_CSS = `
 .wt4-pdfdoc .doc-logo-text{font-size:18px;font-weight:700;letter-spacing:-0.03em;}
 .wt4-pdfdoc .doc-logo-r{color:#8b5cf6;}
 .wt4-pdfdoc .doc-logo-sub{font-size:12px;color:var(--ink-muted);margin-top:2px;font-weight:500;}
-.wt4-pdfdoc .doc-meta{text-align:right;}
+.wt4-pdfdoc .doc-meta{text-align:end;}
 .wt4-pdfdoc .doc-title{font-size:24px;font-weight:800;letter-spacing:-0.04em;}
 .wt4-pdfdoc .doc-period{font-size:14px;color:var(--primary);font-weight:600;margin-top:5px;}
 .wt4-pdfdoc .doc-generated{font-size:11px;color:var(--ink-hint);margin-top:7px;}
@@ -543,8 +547,8 @@ const PDF_CSS = `
 .wt4-pdfdoc .insb-rate-pct{font-size:15px;font-weight:800;color:var(--danger);letter-spacing:-0.02em;line-height:1;}
 .wt4-pdfdoc .insb-rate-lbl{font-size:8px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:var(--danger);opacity:0.85;margin-top:3px;}
 .wt4-pdfdoc .insb-grid{display:flex;gap:0;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;}
-.wt4-pdfdoc .insb-cell{flex:1 1 0;padding:13px 15px;border-right:1px solid var(--border);min-width:0;}
-.wt4-pdfdoc .insb-cell:last-child{border-right:none;}
+.wt4-pdfdoc .insb-cell{flex:1 1 0;padding:13px 15px;border-inline-end:1px solid var(--border);min-width:0;}
+.wt4-pdfdoc .insb-cell:last-child{border-inline-end:none;}
 .wt4-pdfdoc .insb-cell-name{font-size:10.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .wt4-pdfdoc .insb-cell-pct{font-size:10px;color:var(--ink-muted);margin-top:6px;}
 .wt4-pdfdoc .insb-cell-amt{font-size:12.5px;font-weight:700;color:var(--danger);margin-top:6px;white-space:nowrap;}
@@ -578,15 +582,15 @@ const PDF_CSS = `
 .wt4-pdfdoc col.c-tax{width:8%;} .wt4-pdfdoc col.c-net{width:9%;}
 
 .wt4-pdfdoc thead tr{background:var(--ink);color:#fff;}
-.wt4-pdfdoc thead th{padding:9px 7px;text-align:right;font-size:9px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;white-space:nowrap;overflow:hidden;}
-.wt4-pdfdoc thead th:nth-child(1),.wt4-pdfdoc thead th:nth-child(2),.wt4-pdfdoc thead th:nth-child(3){text-align:left;}
+.wt4-pdfdoc thead th{padding:9px 7px;text-align:end;font-size:9px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;white-space:nowrap;overflow:hidden;}
+.wt4-pdfdoc thead th:nth-child(1),.wt4-pdfdoc thead th:nth-child(2),.wt4-pdfdoc thead th:nth-child(3){text-align:start;}
 
 .wt4-pdfdoc tbody tr td{padding:7px 7px;border-bottom:1px solid var(--border);vertical-align:middle;overflow:hidden;}
 .wt4-pdfdoc tbody tr.even td{background:#fafbfe;}
 .wt4-pdfdoc .td-date{font-weight:600;white-space:nowrap;}
 .wt4-pdfdoc .td-day{color:var(--ink-muted);font-size:9px;}
 .wt4-pdfdoc .td-type{font-size:9px;}
-.wt4-pdfdoc .td-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.wt4-pdfdoc .td-num{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap;}
 .wt4-pdfdoc .td-num.eff{color:var(--primary);font-weight:600;}
 .wt4-pdfdoc .td-num.tax{color:var(--danger);}
 .wt4-pdfdoc .td-num.net{color:var(--success);font-weight:700;}
@@ -595,10 +599,10 @@ const PDF_CSS = `
    purple), Sundays = gradient blue. Auto-credited days keep their day-type
    colour (auto is a reason, not a type) — no separate amber row anymore. */
 .wt4-pdfdoc .hol-row td{background:rgba(232,41,74,0.06)!important;}
-.wt4-pdfdoc .hol-row td:first-child{border-left:3px solid var(--danger);}
+.wt4-pdfdoc .hol-row td:first-child{border-inline-start:3px solid var(--danger);}
 .wt4-pdfdoc .sat-row td{background:rgba(167,139,250,0.10)!important;}
-.wt4-pdfdoc .sat-row td:first-child{border-left:3px solid #a78bfa;}
-.wt4-pdfdoc .sun-row td:first-child{border-left:3px solid #7c93ff;}
+.wt4-pdfdoc .sat-row td:first-child{border-inline-start:3px solid #a78bfa;}
+.wt4-pdfdoc .sun-row td:first-child{border-inline-start:3px solid #7c93ff;}
 
 .wt4-pdfdoc .hol-badge,.wt4-pdfdoc .auto-badge{display:inline;font-size:8.5px;margin-left:6px;font-weight:700;white-space:nowrap;}
 .wt4-pdfdoc .hol-badge{color:var(--danger);}
@@ -611,8 +615,32 @@ const PDF_CSS = `
 
 .wt4-pdfdoc .doc-footer{padding-top:16px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;}
 .wt4-pdfdoc .footer-left{font-size:9.5px;color:var(--ink-hint);line-height:1.6;}
-.wt4-pdfdoc .footer-right{font-size:9.5px;color:var(--ink-hint);text-align:right;}
+.wt4-pdfdoc .footer-right{font-size:9.5px;color:var(--ink-hint);text-align:end;}
 .wt4-pdfdoc .footer-note{font-size:9.5px;color:var(--ink-hint);margin-top:18px;line-height:1.7;}
+
+/* html2canvas draws tracked text character by character, breaking Arabic joins.
+   Keep the report RTL while giving amounts and dates their own LTR runs. */
+.wt4-pdfdoc:lang(ar) *{letter-spacing:normal!important;}
+.wt4-pdfdoc:lang(ar) .kpi-icon{right:auto;left:14px;}
+.wt4-pdfdoc:lang(ar) .kpi-lbl{padding:0 0 0 36px;font-size:12px;}
+.wt4-pdfdoc:lang(ar) .kpi-val{line-height:1.35;}
+.wt4-pdfdoc:lang(ar) .kpi-sub{color:var(--ink-muted);}
+.wt4-pdfdoc:lang(ar) :is(.kpi--gross .kpi-val,.kpi--net .kpi-val,.ms-val,.insb-cell-pct,.insb-cell-amt){
+  direction:ltr;text-align:right;
+}
+.wt4-pdfdoc:lang(ar) .insb-rate-pct{direction:ltr;}
+.wt4-pdfdoc:lang(ar) .ms:nth-child(-n+2) .ms-val{direction:rtl;}
+.wt4-pdfdoc:lang(ar) .totals-row .eff{direction:rtl;}
+.wt4-pdfdoc:lang(ar) :is(.section-heading,.ms-lbl,.legend-item,.kpi-sub){font-size:12px;}
+.wt4-pdfdoc:lang(ar) .month-summary:only-child{max-width:none;}
+.wt4-pdfdoc:lang(ar) .month-summary:only-child .ms{flex:1;flex-direction:column;align-items:start;border:0;padding:0;}
+.wt4-pdfdoc:lang(ar) col.c-day{width:23%;}
+.wt4-pdfdoc:lang(ar) col.c-type{width:14%;}
+.wt4-pdfdoc:lang(ar) :is(thead th,.td-day,.td-type){font-size:11px;}
+.wt4-pdfdoc:lang(ar) .td-num{direction:ltr;text-align:left;}
+.wt4-pdfdoc:lang(ar) :is(.auto-badge,.hol-badge){display:inline-block;margin:0 7px 0 0;font-size:10px;white-space:normal;}
+.wt4-pdfdoc:lang(ar) .totals-row td{padding:10px 7px;}
+.wt4-pdfdoc:lang(ar) :is(.footer-left,.footer-right,.footer-note){font-size:11px;color:var(--ink-muted);}
 `;
 
 function ensurePdfStylesheet() {
@@ -625,6 +653,10 @@ function ensurePdfStylesheet() {
 
 // ── Small formatting helpers shared by the HTML builders below ──────────────
 function fmtKRW(n) { return '₩' + n.toLocaleString('en-US'); }
+function pdfHours(lang, hours, decimals) {
+  const value = hours.toFixed(decimals);
+  return lang === 'ar' ? tFor(lang, 'ovHourCount', value) : value + tFor(lang, 'hoursUnit');
+}
 function fmtYM(ym, lang = getLang()) {
   const [y, m] = ym.split('-');
   return `${tFor(lang, 'mn')[parseInt(m) - 1]} ${y}`;
@@ -710,7 +742,7 @@ function buildKpiHTML(lang, daysWorked, autoDays, totEff, totGross, totNet, totT
       <div class="kpi kpi--hrs">
         <div class="kpi-icon kpi-icon--grad">${icoHrs}</div>
         <div class="kpi-lbl">${tFor(lang, 'exportKpiHours')}</div>
-        <div class="kpi-val grad">${totEff.toFixed(1)}${tFor(lang, 'hoursUnit')}</div>
+        <div class="kpi-val grad">${pdfHours(lang, totEff, 1)}</div>
         <div class="kpi-sub">${tFor(lang, 'exportKpiHoursSub')}</div>
       </div>
       ${includeEarnings ? `
@@ -762,7 +794,7 @@ function buildInsuranceBreakdownHTML(lang, totGross) {
         <div>
           <div class="insb-title">${tFor(lang, 'insBreakdownTitle') || 'Insurance Breakdown'}</div>
           <div class="insb-subtitle">${tFor(lang, 'insBreakdownSummary')
-            ? tFor(lang, 'insBreakdownSummary', 4, fmtKRW(totalAmt), totalPct)
+            ? tFor(lang, 'insBreakdownSummary', 4, `<bdi dir="ltr">${fmtKRW(totalAmt)}</bdi>`, totalPct)
             : `4 insurances · Total deduction ${fmtKRW(totalAmt)} (${totalPct}%)`}</div>
         </div>
       </div>
@@ -793,7 +825,7 @@ function buildMonthGridHTML(lang, byMonth, includeEarnings = true) {
         <div class="month-name">${fmtYM(ym, lang)}</div>
         <div class="month-stats">
           <div class="ms"><span class="ms-lbl">${tFor(lang, 'exportDaysWorked')}</span><span class="ms-val">${mDays}${mAuto ? ` <span class="auto-tag">${tFor(lang, 'exportAutoTag', mAuto)}</span>` : ''}</span></div>
-          <div class="ms"><span class="ms-lbl">${tFor(lang, 'exportEffHours')}</span><span class="ms-val">${mEff.toFixed(1)}${tFor(lang, 'hoursUnit')}</span></div>
+          <div class="ms"><span class="ms-lbl">${tFor(lang, 'exportEffHours')}</span><span class="ms-val">${pdfHours(lang, mEff, 1)}</span></div>
           ${includeEarnings ? `
           <div class="ms"><span class="ms-lbl">${tFor(lang, 'exportGross')}</span><span class="ms-val">${fmtKRW(mGross)}</span></div>
           <div class="ms ms--ded"><span class="ms-lbl">${dedNoun(lang)}</span><span class="ms-val ded-val">−${fmtKRW(mGross - mNet)}</span></div>
@@ -840,7 +872,7 @@ function buildRowHTML(lang, r, idx, includeEarnings = true) {
   const autoBadge = r.autoCredit ? `<span class="auto-badge ${autoClass}">${tFor(lang, 'exportAutoBadge')}</span>` : '';
   return `
     <tr class="${rowClass}${idx % 2 === 0 ? ' even' : ''}">
-      <td class="td-date">${r.date}</td>
+      <td class="td-date"><bdi dir="ltr">${r.date}</bdi></td>
       <td class="td-day">${r.dayOfWeek}${doubleBadge}${holBadge}${autoBadge}</td>
       <td class="td-type">${type}</td>
       <td class="td-num">${r.regHrs > 0 ? r.regHrs : (r.autoCredit ? '8*' : '–')}</td>
@@ -856,9 +888,9 @@ function buildRowHTML(lang, r, idx, includeEarnings = true) {
 
 function buildTfootHTML(lang, totEff, totGross, totTax, totNet, includeEarnings = true) {
   return `<tfoot><tr class="totals-row">
-    <td colspan="3" style="text-align:left;font-size:10px;letter-spacing:0.04em;">${tFor(lang, 'exportTotal')}</td>
+    <td colspan="3" style="text-align:start;font-size:10px;letter-spacing:0.04em;">${tFor(lang, 'exportTotal')}</td>
     <td class="td-num"></td><td class="td-num"></td>
-    <td class="td-num eff">${totEff.toFixed(2)}${tFor(lang, 'hoursUnit')}</td>
+    <td class="td-num eff">${pdfHours(lang, totEff, 2)}</td>
     <td class="td-num"></td>
     ${includeEarnings ? `
     <td class="td-num">${fmtKRW(totGross)}</td>
@@ -872,7 +904,7 @@ function buildFooterHTML(lang, periodLabel, taxPct, generatedDate) {
   const dedClause = tFor(lang, dedClauseKey, taxPct);
   return `
     <div class="doc-footer">
-      <div class="footer-left">Shiftr · ${tFor(lang, 'exportReportTitle')}<br>${periodLabel} · ${dedNoun(lang)}: ${Math.round(taxPct * 100) / 100}%</div>
+      <div class="footer-left">Shiftr · ${tFor(lang, 'exportReportTitle')}<br>${periodLabel} · ${dedNoun(lang)}: <bdi dir="ltr">${Math.round(taxPct * 100) / 100}%</bdi></div>
       <div class="footer-right">${tFor(lang, 'exportFooterGenBy')}<br>${generatedDate}</div>
     </div>
     <div class="footer-note">${tFor(lang, 'exportFootnote', taxPct, dedClause).replace(/\n/g, '<br>')}</div>`;
@@ -903,7 +935,7 @@ export async function exportPDF(fromYM, toYM, lang = getLang(), opts = {}) {
   const byMonth = {};
   rows.forEach(r => { const ym = r.date.slice(0, 7); (byMonth[ym] ??= []).push(r); });
 
-  const localeMap = { ko: 'ko-KR', zh: 'zh-CN', ja: 'ja-JP', id: 'id-ID', ru: 'ru-RU', th: 'th-TH', vi: 'vi-VN' };
+  const localeMap = LANG_LOCALE;
   const generatedDate = new Date().toLocaleDateString(localeMap[lang] || 'en-US', { year: 'numeric', month: 'long', day: 'numeric' });
   const periodLabel = fromYM === toYM ? fmtYM(fromYM, lang) : `${fmtYM(fromYM, lang)} – ${fmtYM(toYM, lang)}`;
 
@@ -921,6 +953,7 @@ export async function exportPDF(fromYM, toYM, lang = getLang(), opts = {}) {
   // this out for html2canvas and our own height measurements to work.)
   const root = document.createElement('div');
   root.className = 'wt4-pdfdoc';
+  applyLanguage(lang, root);
   root.style.fontFamily = fontStack;
   document.body.appendChild(root);
 

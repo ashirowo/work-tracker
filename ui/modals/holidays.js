@@ -12,7 +12,7 @@ import { pd } from '../../core/dates.js';
 import { TR } from '../../translations.js';
 import { upcomingHolCutoff } from '../../data/holidays.js';
 import { attachSheetGestures } from '../motion.js';
-import { animateModalClose } from '../dom.js';
+import { animateModalClose, monthDay } from '../dom.js';
 
 export function buildAllHolidaysModal(ctx) {
   const { t, holName, todayStr, holidays, lang } = ctx;
@@ -23,20 +23,20 @@ export function buildAllHolidaysModal(ctx) {
   function rowHTML(ds) {
     const d = pd(ds);
     const tr2 = TR[lang] || TR.en;
-    const dow = (tr2.dh || TR.en.dh)[d.getDay()];
+    const dow = (lang==='ar' ? tr2.dn : tr2.dh || TR.en.dh)[d.getDay()];
     const mo  = (tr2.mn || TR.en.mn)[d.getMonth()];
     const day = d.getDate();
     const diffMs = d - new Date(new Date().setHours(0,0,0,0));
     const diffDays = Math.round(diffMs / 86400000);
     const isToday = ds === td;
     const pill = isToday
-      ? `<span class="hol-modal-pill hol-modal-pill--today">${t('today')||'Today'}</span>`
+      ? `<span class="hol-modal-pill hol-modal-pill--today">${t('todayLabel')}</span>`
       : `<span class="hol-modal-pill">${t('holInDays', diffDays)}</span>`;
     return `<div class="hol-modal-row">
       <div class="hol-modal-dot"></div>
       <div class="hol-modal-date">
         <span class="hol-modal-dow">${dow}</span>
-        <span class="hol-modal-mday">${mo} ${day}</span>
+        <span class="hol-modal-mday">${monthDay(mo, day)}</span>
       </div>
       <div class="hol-modal-name">${holName(ds)}</div>
       <div class="hol-modal-right">
@@ -61,7 +61,7 @@ export function buildAllHolidaysModal(ctx) {
         <h3 class="modal-title">${t('holModalTitle')}</h3>
         <div class="modal-subtitle">${t('holCreditCount', upcoming.length)}</div>
       </div>
-      <button class="asm-close-btn modal-close" id="all-hol-close" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      <button class="asm-close-btn modal-close" id="all-hol-close" aria-label="${TR[lang]?.close || 'Close'}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
     <div class="modal-divider"></div>
     <div class="wm-scroll">

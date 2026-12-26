@@ -169,7 +169,9 @@ export function wzPreviewRows(st,lang,pattern){
       const nh=nightHoursOf(p.schedule.night,p.night.window);
       if(nh) nightH=+((nh.plainHours+nh.nightHours).toFixed(2))||8;
     }
-    const nightK=W('prevNightK').replace('8',g.num(nightH));
+    const nightK=lang==='ar'
+      ? W('prevNightK').replace(TR.ar.ovHourCount(8),TR.ar.ovHourCount(g.num(nightH)))
+      : W('prevNightK').replace('8',g.num(nightH));
     // Day-pattern users AND profiles without a night rule (all new Customize
     // profiles) get day-relevant probes — a night line would just echo 8h→8h.
     const hasNight=!!(p.night&&p.night.mode&&p.night.mode!=='none'&&p.night.prem);

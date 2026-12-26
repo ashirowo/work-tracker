@@ -10,8 +10,9 @@
 // members bind to module lets on each open (one modal at a time).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { animateModalClose } from '../dom.js';
+import { animateModalClose, numberLocale, monthDay } from '../dom.js';
 import { attachSheetGestures } from '../motion.js';
+import { TR } from '../../translations.js';
 import { entryHours } from '../../domain/log-entries.js';
 
 // Persisted view state (survives the day-log round trip via _returnToAllShifts).
@@ -72,7 +73,7 @@ function _asmRowsHTML({ pageItems, todayStr, mn }) {
                         `<i class="fa-solid fa-sun"></i><span class="rs-shift-text"> ${t('dayShift')}</span>`;
     const shCls = sh === 'double' ? 'rs-shift--double' : sh === 'night' ? 'rs-shift--night' : 'rs-shift--day';
     const isToday = ds === todayStr;
-    const dateLabel = `${mn[parseInt(ds.slice(5,7))-1]} ${parseInt(ds.slice(8,10))}, ${ds.slice(0,4)}`;
+    const dateLabel = `${monthDay(mn[parseInt(ds.slice(5,7))-1], parseInt(ds.slice(8,10)))}${S.lang==='ar'?'':','} ${ds.slice(0,4)}`;
     return `<div class="asm-row" data-date="${ds}">
       <div class="asm-row-left">
         ${isToday ? `<span class="rs-today-badge">${t('todayBadge')}</span>` : ''}
@@ -80,7 +81,7 @@ function _asmRowsHTML({ pageItems, todayStr, mn }) {
         <span class="rs-shift ${shCls}">${shLabel}</span>
       </div>
       <span class="asm-row-hrs">${totalH > 0 ? totalH + t('hoursUnit') : '0' + t('hoursUnit')}</span>
-      <span class="asm-row-pay">₩${net.toLocaleString()}</span>
+      <span class="asm-row-pay">₩${net.toLocaleString(numberLocale())}</span>
       <span class="asm-row-chevron"><i class="fa-solid fa-chevron-right"></i></span>
     </div>`;
   }).join('');
@@ -312,7 +313,7 @@ export function buildAllShiftsModal(ctx, restore) {
           <div class="asm-subtitle">${t('allShiftsCount', total)}</div>
         </div>
       </div>
-      <button class="asm-close-btn" id="asm-close" aria-label="Close">
+      <button class="asm-close-btn" id="asm-close" aria-label="${TR[S.lang].close || 'Close'}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>

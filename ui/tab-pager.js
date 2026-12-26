@@ -56,6 +56,7 @@ const reduced = () =>
   !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 // The pager exists only where the tab row is a bottom bar. Read live: a rotation
 // or a desktop window resize can cross this line while the app is open.
+const forwardSide = () => document.documentElement.dir === 'rtl' ? -1 : 1;
 const narrow = () =>
   !!(window.matchMedia && window.matchMedia('(max-width: 540px)').matches);
 
@@ -244,7 +245,7 @@ export function pagerSwitch(tab){
   busy = true;
   // Calendar → Settings is two apart, and it still travels exactly one page:
   // the bar's order gives the direction, nothing else.
-  const dir = TABS.indexOf(tab) > TABS.indexOf(cur) ? 1 : -1;
+  const dir = TABS.indexOf(tab) > TABS.indexOf(cur) ? forwardSide() : -forwardSide();
   const g = stage(dir, tab);
   if(!g){ busy = false; swap(tab); return true; }
   // Label and glyph switch at once while the page (and the pill) travel — the
@@ -321,7 +322,7 @@ function bindGestures(){
     const W = pageW();
     const dir = rx < 0 ? 1 : (rx > 0 ? -1 : 0);
     const i = TABS.indexOf(from);
-    const g = dir ? stage(dir, TABS[i + dir]) : null;
+    const g = dir ? stage(dir, TABS[i + dir * forwardSide()]) : null;
     // No page that way — the drag is resisted rather than blocked, so the edge
     // is something you can feel instead of a dead surface.
     const px = g ? Math.max(-W, Math.min(W, rx)) : rx * EDGE_PULL;

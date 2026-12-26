@@ -1,3 +1,4 @@
+import { numberLocale } from './dom.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // ui/motion.js — the app's shared animation physics (Phase 8).
 //
@@ -73,7 +74,7 @@ export function animateStatsHero(){
   const paint=(prog)=>{
     const net=lerp(from.net,netTarget,prog);
     const pct=lerp(from.pct,pctTarget,prog);
-    if(valEl)valEl.textContent='₩'+Math.round(net).toLocaleString();
+    if(valEl)valEl.textContent='₩'+Math.round(net).toLocaleString(numberLocale());
     if(arcEl){
       const dash=(Math.min(pct,100)/100)*circ;
       arcEl.setAttribute('stroke-dasharray',dash+' '+(circ-dash));

@@ -2,7 +2,7 @@ import { accountStorage } from './core/account-storage.js';
 import { scheduleSync, currentAccount,
          createShare, deleteShare, listMyShares } from './firebase.js';
 import { packShare, unpackShare, normalizeShareCode, formatShareCode } from './share.js';
-import { TR, normLang } from './translations.js';
+import { TR, normLang, applyLanguage } from './translations.js';
 import { buildRulesRows } from './calc.js';
 import { DEFAULT_PROFILE, isUsableProfile } from './profile.js';
 import { needsNightSchedule } from './profile-v2.js';
@@ -38,7 +38,7 @@ import { buildSettings, wireSettings } from './ui/views/settings.js';
 import { initHeader, buildHeaderHTML, buildStats, attachHeaderListeners, updateSyncUI, updateOfflineBanner, startSyncTicker } from './ui/header.js';
 
 // ── App signature footer ─────────────────────────────────────────────────────
-const APP_VERSION = 'v2.1.4';
+const APP_VERSION = 'v2.3.3';
 function appFooter(){
   return `
   <footer class="app-footer">
@@ -381,13 +381,7 @@ function headerCtx(){
 // ── Render ────────────────────────────────────────────────────────────────────
 function render(){
   applyTheme();
-  document.title = t('pageTitle');
-  // Keep <html lang> honest. It was a static "en" that nothing ever updated, so
-  // it mislabelled the page for seven of the eight locales — and making Korean
-  // the default would only have moved which group it lied to. A screen reader
-  // picks its pronunciation rules from this attribute, so it has to follow the
-  // language actually on screen, exactly like the title above it.
-  document.documentElement.lang = S.lang;
+  applyLanguage(S.lang);
   // If a modal is open, don't rebuild #app — the modal is self-contained.
   // Rebuilding #app while a modal is open re-stacks event listeners and
   // causes the page to visually flash behind the overlay.

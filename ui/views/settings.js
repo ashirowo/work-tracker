@@ -1,3 +1,4 @@
+import { numberLocale, monthDay } from '../dom.js';
 import { showSnackbar } from '../snackbar.js';
 import { accountStorage } from '../../core/account-storage.js';
 // ─────────────────────────────────────────────────────────────────────────────
@@ -20,7 +21,7 @@ import { accountStorage } from '../../core/account-storage.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { pad, mkds, pd, isSat } from '../../core/dates.js';
-import { TR } from '../../translations.js';
+import { TR, LANGUAGE_OPTIONS, LANG_LOCALE } from '../../translations.js';
 import { activeWageIdx } from '../../domain/wage-history.js';
 import { DEFAULT_INSURANCE } from '../../domain/deductions.js';
 import { ruleRowsHTML } from '../icons.js';
@@ -46,6 +47,19 @@ const bind = ctx => ({ S, t, render, sv, scheduleSync, today,
 // Active UI language (settings-only; reads the bound S). Verbatim from app.js.
 function getLang(){return S?.lang||accountStorage.getItem('wt4_lang')||'ko';}
 
+function targetHours(value){
+  return S.lang==='ar'?String(value):value+t('hoursUnit');
+}
+
+function targetLabel(value){
+  return S.lang==='ar'?TR.ar.ovHourCount(value):targetHours(value);
+}
+
+function holidayBadge(enabled){
+  if(S.lang==='en') return enabled?'ON':'OFF';
+  return t(enabled?'holStatusEnabled':'holStatusDisabled');
+}
+
 export function buildSettings(ctx){
   bind(ctx);
   const wages=getWages();
@@ -55,7 +69,6 @@ export function buildSettings(ctx){
   const currentWage=getWage();
 
   // ── Wage timeline rows (newest first, up to 4) ────────────────────────────
-  const LANG_LOCALE={ko:'ko-KR',en:'en-US',zh:'zh-CN',ja:'ja-JP',id:'id-ID',ru:'ru-RU',th:'th-TH',vi:'vi-VN'};
   const fmtWageDate=ds=>{const[y,m,d]=ds.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(LANG_LOCALE[S.lang]||'en-US',{month:'short',day:'2-digit',year:'numeric'});};
   // The "current" row is the entry active today (last one with date ≤ today),
   // matching wageFor()/getWage(). This may not be the newest row if a future-
@@ -72,8 +85,8 @@ export function buildSettings(ctx){
       <div class="sw-row-glass">
         <div class="sw-date">${fmtWageDate(w.date)}</div>
         ${isCurrent?`<span class="sw-current-badge sw-current-badge--mobile-only">${t('wageBadgeCurrent')}</span>`:''}
-        <div class="sw-amount">₩${w.amount.toLocaleString()}</div>
-        <button class="sw-three-dot" data-wage-menu="${realIdx}" aria-label="Options" title="Edit or delete">
+        <div class="sw-amount">₩${w.amount.toLocaleString(numberLocale())}</div>
+        <button class="sw-three-dot" data-wage-menu="${realIdx}" aria-label="${TR[S.lang].wageOptions || 'Options'}" title="${TR[S.lang].wageOptions || 'Edit or delete'}">
           <span></span><span></span><span></span>
         </button>
       </div>
@@ -97,6 +110,7 @@ export function buildSettings(ctx){
 
   // ── Target ring + data ────────────────────────────────────────────────────
   const tgt=S.targetHrs||250;
+  const targetText=targetLabel(tgt);
   const nowD=new Date(),curY=nowD.getFullYear(),curMo=nowD.getMonth();
   const todayStr2=today(),logs2=getLogs();
   let curHrs=0;
@@ -122,7 +136,7 @@ export function buildSettings(ctx){
         <span>${t('wageCardTitle').toUpperCase()}</span>
       </div>
       <div class="s3-sub-label">${t('wageCurrentLabel')}</div>
-      <div class="s3-big-val">₩${currentWage.toLocaleString()}<span class="s3-big-unit">${t('perHourUnit')}</span></div>
+      <div class="s3-big-val">₩${currentWage.toLocaleString(numberLocale())}<span class="s3-big-unit">${t('perHourUnit')}</span></div>
       <div class="s3-sub-label" style="margin-top:14px;margin-bottom:8px;">${t('wageHistoryLabel')}</div>
       <div class="sw-timeline-scroll${wages.length>3?' sw-timeline-scroll--scrollable':''}"><div class="sw-timeline">${wageRows}</div></div>
       <button class="sw-add-btn" id="show-wage-add-form">
@@ -144,7 +158,7 @@ export function buildSettings(ctx){
       <div class="s3-target-hero">
         <div class="s3-target-left">
           <div class="s3-sub-label" style="margin-bottom:6px;">${t('monthlyTargetHoursLabel')}</div>
-          <div class="s3-target-val" id="tgt-display-val" style="font-size:${tgt.toString().length+t('hoursUnit').length<=4?'34px':tgt.toString().length+t('hoursUnit').length<=6?'26px':'20px'}">${tgt}${t('hoursUnit')}</div>
+          <div class="s3-target-val" id="tgt-display-val" style="font-size:${targetText.length<=4?'34px':targetText.length<=6?'26px':'20px'}">${targetText}</div>
         </div>
         <div class="s3-target-ring">
           <svg id="tgt-ring-svg" viewBox="0 0 ${TG_C*2} ${TG_C*2}" width="${TG_C*2}" height="${TG_C*2}" style="filter:drop-shadow(0 0 12px rgba(108,134,255,0.3))">
@@ -161,14 +175,14 @@ export function buildSettings(ctx){
             <text id="tgt-ring-txt" x="${TG_C}" y="${TG_C+1}" text-anchor="middle" dominant-baseline="middle"
               fill="var(--text)" font-size="18" font-weight="700" font-family="inherit">${tgtPct}%</text>
           </svg>
-          <div class="s3-target-sub" id="tgt-ring-sub">${curHrs.toFixed(1)} / ${tgt}${t('hoursUnit')}</div>
+          <div class="s3-target-sub" id="tgt-ring-sub">${curHrs.toFixed(1)} / ${targetHours(tgt)}</div>
         </div>
       </div>
 
       <!-- Quick presets: 3 in a row -->
       <div class="s3-sub-label s3-presets-label">${t('monthlyTargetPresets')}</div>
       <div class="s3-pill-grid s3-pill-grid--3" style="margin-bottom:10px;">
-        ${[180,250,300].map(h=>`<button class="s3-pill${(S.targetHrs||250)===h?' s3-pill--active':''}" data-target-preset="${h}">${h}${t('hoursUnit')}</button>`).join('')}
+        ${[180,250,300].map(h=>`<button class="s3-pill${(S.targetHrs||250)===h?' s3-pill--active':''}" data-target-preset="${h}">${targetHours(h)}</button>`).join('')}
       </div>
 
       <!-- Custom input: full-width below the 3 presets -->
@@ -321,7 +335,7 @@ export function buildSettings(ctx){
         </div>
         <div class="s3-hol-onbadge${holA?' s3-hol-onbadge--on':' s3-hol-onbadge--off'}">
           <span class="s3-hol-onbadge-dot"></span>
-          <span>${holA?'ON':'OFF'}</span>
+          <span>${holidayBadge(holA)}</span>
         </div>
       </div>
 
@@ -367,7 +381,7 @@ export function buildSettings(ctx){
         const tr2 = TR[S.lang] || TR.en;
         const rows = upcoming.map(({ds, name, diffDays}, i) => {
           const d = pd(ds);
-          const dow = (tr2.dh||TR.en.dh)[d.getDay()];
+          const dow = (S.lang==='ar'?tr2.dn:tr2.dh||TR.en.dh)[d.getDay()];
           const mo  = (tr2.mn||TR.en.mn)[d.getMonth()];
           return `<div class="s3-hol-upc-row${i < upcoming.length-1 ? '' : ' s3-hol-upc-row--last'}">
             <div class="s3-hol-upc-timeline">
@@ -376,7 +390,7 @@ export function buildSettings(ctx){
             </div>
             <div class="s3-hol-upc-info">
               <div class="s3-hol-upc-name">${name}</div>
-              <div class="s3-hol-upc-date">${dow}, ${mo} ${d.getDate()}</div>
+              <div class="s3-hol-upc-date">${dow}${S.lang==='ar'?'،':','} ${monthDay(mo, d.getDate())}</div>
             </div>
             <div class="s3-hol-upc-right">
               
@@ -609,7 +623,7 @@ function buildExportCardInline(){
   const defaultFrom=clamp(prevYM);
   const defaultTo  =clamp(prevYM);
 
-  const allLangMeta=getReportLanguageOptions();
+  const allLangMeta=LANGUAGE_OPTIONS;
   // The user's own language keeps its endonym ("Русский", "日本語") — that IS
   // its name in their language. Korean is the second option only because the
   // report may have to be handed to a Korean employer, so it's labelled in the
@@ -690,7 +704,7 @@ function buildExportCardInline(){
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
         </div>
         <div class="sexp-chip-body">
-          <div class="sexp-chip-val" id="sexp-kpi-records">${totalEntries.toLocaleString()}</div>
+          <div class="sexp-chip-val" id="sexp-kpi-records">${totalEntries.toLocaleString(numberLocale())}</div>
           <div class="sexp-chip-lbl" id="sexp-kpi-records-lbl">${t('expStatRecords',totalEntries)||'Records'}</div>
         </div>
       </div>
@@ -804,7 +818,7 @@ function buildExportCardInline(){
 
     <!-- MOBILE: single date range field + bottom sheet (hidden on desktop) -->
     <div class="sexp-dr-row sexp-mobile-only">
-      <button class="sexp-dr-field" id="sexp-dr-trigger" aria-label="Select date range">
+      <button class="sexp-dr-field" id="sexp-dr-trigger" aria-label="${t('expBsSelectRange')}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="sexp-dr-cal-icon"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
         <span class="sexp-dr-label" id="sexp-dr-label">${rangeDisplayLabel}</span>
         ${chevSVG}
@@ -829,7 +843,7 @@ function buildExportCardInline(){
         <div class="sexp-bs-view" id="sexp-bs-view-presets">
           <div class="sexp-bs-header">
             <span class="sexp-bs-title">${t('expBsSelectRange')}</span>
-            <button class="sexp-bs-close" id="sexp-bs-close" aria-label="Close">
+            <button class="sexp-bs-close" id="sexp-bs-close" aria-label="${TR[S.lang].close || 'Close'}">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </div>
@@ -850,11 +864,11 @@ function buildExportCardInline(){
         <!-- VIEW 2: Custom range -->
         <div class="sexp-bs-view sexp-bs-view--hidden" id="sexp-bs-view-custom">
           <div class="sexp-bs-header">
-            <button class="sexp-bs-back" id="sexp-bs-back" aria-label="Back">
+            <button class="sexp-bs-back" id="sexp-bs-back" aria-label="${t('obBack')}">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
             </button>
             <span class="sexp-bs-title">${t('expBsCustomRange')}</span>
-            <button class="sexp-bs-close sexp-bs-close--custom" id="sexp-bs-close2" aria-label="Close">
+            <button class="sexp-bs-close sexp-bs-close--custom" id="sexp-bs-close2" aria-label="${TR[S.lang].close || 'Close'}">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </div>
@@ -907,10 +921,6 @@ function buildExportCardInline(){
       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
       ${t('expSecNote')}
     </div>`;
-}
-
-function getReportLanguageOptions(){
-  return[{code:'ko',label:'한국어'},{code:'en',label:'English'},{code:'zh',label:'中文'},{code:'ja',label:'日本語'},{code:'id',label:'Indonesia'},{code:'ru',label:'Русский'},{code:'th',label:'ภาษาไทย'},{code:'vi',label:'Tiếng Việt'}];
 }
 
 export function wireSettings(ctx){
@@ -1274,9 +1284,9 @@ export function wireSettings(ctx){
     arc.setAttribute('stroke-dasharray',dash2+' '+(circ2-dash2));
     arc.setAttribute('stroke-dashoffset',circ2*0.25);
     if(txt)txt.textContent=pct2+'%';
-    if(sub)sub.textContent=cHrs.toFixed(1)+' / '+newTgt+t('hoursUnit');
+    if(sub)sub.textContent=cHrs.toFixed(1)+' / '+targetHours(newTgt);
     if(disp){
-      const label=newTgt+t('hoursUnit');
+      const label=targetLabel(newTgt);
       const len=label.length;
       disp.style.fontSize=len<=4?'34px':len<=6?'26px':'20px';
       disp.textContent=label;
@@ -1336,7 +1346,7 @@ export function wireSettings(ctx){
       ob.classList.toggle('s3-hol-onbadge--on',turnOn);
       ob.classList.toggle('s3-hol-onbadge--off',!turnOn);
       const obTxt=ob.querySelector('span:not(.s3-hol-onbadge-dot)');
-      if(obTxt) obTxt.textContent=turnOn?'ON':'OFF';
+      if(obTxt) obTxt.textContent=holidayBadge(turnOn);
     }
     // Status row tint (green ↔ gray)
     const row=document.querySelector('.s3-hol-status-row');
@@ -1492,7 +1502,7 @@ export function wireSettings(ctx){
       const elRec=card.querySelector('#sexp-kpi-records');
       const elMonths=card.querySelector('#sexp-kpi-months');
       const elSize=card.querySelector('#sexp-kpi-size');
-      if(elRec)    elRec.textContent=count.toLocaleString();
+      if(elRec)    elRec.textContent=count.toLocaleString(numberLocale());
       if(elMonths) elMonths.textContent=monthSpan;
       if(elSize)   elSize.textContent=fmtSz(_expFormat==='pdf'?pdfKB:csvKB);
       // The nouns agree with the counts above them, so they have to move with

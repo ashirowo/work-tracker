@@ -388,6 +388,7 @@ export function createRibbon({ card, start, buildRows, buildWeeks, onCommit, onS
   // ── Paint ──────────────────────────────────────────────────────────────────
   function paint() {
     if (!travelling) return;
+    const forward = document.documentElement.dir === 'rtl' ? -1 : 1;
     // Four transforms, one scalar. The grid and the shift bar cover different
     // distances — Sunday weeks down, Monday weeks across — over the same
     // progress, which is what makes them read as one object rather than two
@@ -399,7 +400,7 @@ export function createRibbon({ card, start, buildRows, buildWeeks, onCommit, onS
     // whole loop, and a cheap one.
     const pw = pillWAt(sp);
     bar.style.setProperty('--wsb-w', pw.toFixed(2) + 'px');
-    bar.style.transform = `translate3d(${(-(weekPos(sp) - wFrom) * (pw + wGap)).toFixed(2)}px,0,0)`;
+    bar.style.transform = `translate3d(${(-forward * (weekPos(sp) - wFrom) * (pw + wGap)).toFixed(2)}px,0,0)`;
     strip.style.transform  = `translate3d(0,${(-(sp - sFrom) * tokH).toFixed(2)}px,0)`;
     // While travelling, the month box is as wide as the widest token in play,
     // so the year sits further right than it belongs. Pulling it back by the
@@ -407,7 +408,7 @@ export function createRibbon({ card, start, buildRows, buildWeeks, onCommit, onS
     // new position instead of jumping when the month name changes length —
     // and it is a transform, so it costs no layout.
     if (yearEl) yearEl.style.transform =
-      `translate3d(${(tokWAt(sp) - tokWMax).toFixed(2)}px,0,0)`;
+      `translate3d(${(forward * (tokWAt(sp) - tokWMax)).toFixed(2)}px,0,0)`;
   }
 
   // ── Loop ───────────────────────────────────────────────────────────────────

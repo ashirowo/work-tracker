@@ -10,7 +10,7 @@
 // goes through ctx.openAllShifts (no modal->modal import).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { animateModalClose } from '../dom.js';
+import { animateModalClose, numberLocale, monthDay, isolateAmount } from '../dom.js';
 import { attachSheetGestures } from '../motion.js';
 import { dowOf, pd } from '../../core/dates.js';
 
@@ -52,14 +52,14 @@ export function buildModal(ctx){
   let _lastNet=null;
   function refreshPreview(){
     const wage=wageFor(date);
-    document.getElementById('wm2-rate').textContent='₩'+wage.toLocaleString();
+    document.getElementById('wm2-rate').textContent='₩'+wage.toLocaleString(numberLocale());
     const r = ms.shift==='double' ? 0 : getReg();
     const o = getOT();
     const c = calcWage(date,r,o,wage,ms.shift,ms.holCredit);
     const tax=c.gross-c.net;
     const netEl=document.getElementById('wm2-net');
     if(netEl){
-      const txt='₩'+c.net.toLocaleString();
+      const txt='₩'+c.net.toLocaleString(numberLocale());
       if(netEl.textContent!==txt){
         netEl.textContent=txt;
         if(_lastNet!==null){ // no tick on first paint
@@ -71,16 +71,16 @@ export function buildModal(ctx){
       _lastNet=c.net;
     }
     const grossEl=document.getElementById('wm2-gross');
-    if(grossEl) grossEl.textContent=`${t('gross')} ₩${c.gross.toLocaleString()}`;
+    if(grossEl) grossEl.textContent=`${t('gross')} ${isolateAmount('₩'+c.gross.toLocaleString(numberLocale()))}`;
     const taxEl=document.getElementById('wm2-taxv');
-    if(taxEl) taxEl.textContent=`${t('taxLine',getActiveDeductionPct(),getDeductionNoun())} −₩${tax.toLocaleString()}`;
+    if(taxEl) taxEl.textContent=`${t('taxLine',getActiveDeductionPct(),getDeductionNoun())} ${isolateAmount('−₩'+tax.toLocaleString(numberLocale()))}`;
     // Effective-hours transform: show "input → effective" when they differ
     const effEl=document.getElementById('wm2-effv');
     if(effEl){
       const inputTotal=r+o;
       const hu=t('hoursUnit');
       effEl.textContent=(ms.shift!=='double' && Math.abs(inputTotal-c.eff)>0.001)
-        ? `${fmtH(inputTotal)}${hu} → ${fmtH(c.eff)}${hu}`
+        ? `${fmtH(inputTotal)}${hu} ${document.documentElement.dir==='rtl'?'←':'→'} ${fmtH(c.eff)}${hu}`
         : `${fmtH(c.eff)}${hu}`;
     }
     const notesEl=document.getElementById('wm2-notes');
@@ -156,13 +156,12 @@ export function buildModal(ctx){
   let bodyHTML='';
   if(sun){
     const autoSunQual=allWeekdaysLogged(date);
-    bodyHTML=`<div class="info-box">${autoSunQual?t('sunAuto'):t('sunNotYet')}</div>
-    <div class="info-box accent" style="margin-top:0;">${t('sunWorkedInfo')}</div>
+    bodyHTML=`<div class="info-box">${autoSunQual?t('sunAuto'):t('sunNotYet')} ${t('sunWorkedInfo')}</div>
     ${buildRegOtRows(ms.shift)}
     ${previewHTMLShell}`;
   }else if(holDay){
     const holInfoKey=(ms.holCredit && dw!==6)?'holInfo':'holInfoNoAuto';
-    bodyHTML=`<div class="info-box warn" id="m-hol-info">${t(holInfoKey)}</div>
+    bodyHTML=`<div class="info-box" id="m-hol-info">${t(holInfoKey)}</div>
     ${buildHolCreditToggle(ms.holCredit)}
     ${buildRegOtRows(ms.shift)}
     ${previewHTMLShell}`;
@@ -207,7 +206,7 @@ export function buildModal(ctx){
       </div>
       <div class="wm-header-text">
         <div class="wm2-eyebrow">${dn[dw]} · ${dObj.getFullYear()}</div>
-        <h3 class="wm2-title">${mn[dObj.getMonth()]} ${dObj.getDate()}</h3>
+        <h3 class="wm2-title">${monthDay(mn[dObj.getMonth()], dObj.getDate())}</h3>
       </div>
       <button class="asm-close-btn wm-close" id="m-cancel-x" aria-label="${t('cancel')}">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>

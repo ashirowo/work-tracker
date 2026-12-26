@@ -29,7 +29,7 @@
 //  The old cache is deleted in the `activate` handler so stale files are purged.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const CACHE_VERSION   = 'wt4-v174';
+const CACHE_VERSION   = 'wt4-v202';
 const SHELL_CACHE     = `${CACHE_VERSION}-shell`;
 const FONT_CACHE      = `${CACHE_VERSION}-fonts`;
 const CDN_CACHE       = `${CACHE_VERSION}-cdn`;
@@ -43,6 +43,7 @@ const SHELL_ASSETS = [
   './',
   './index.html',
   './style.css',
+  './noto-sans-arabic.woff2',
   './app.js',
   './core/dates.js',
   './core/account-storage.js',

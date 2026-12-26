@@ -1,3 +1,4 @@
+import { LANG_LOCALE } from '../../translations.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // ui/modals/wage.js — the wage add/edit/delete modal (Phase 7).
 //
@@ -7,7 +8,7 @@
 // verbatim; closeWageModal becomes a local closure over ctx.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { animateModalClose, wageInputAttrs } from '../dom.js';
+import { animateModalClose, wageInputAttrs, numberLocale, acceptArabicWageDigits } from '../dom.js';
 import { attachSheetGestures } from '../motion.js';
 
 export function buildWageModal(ctx){
@@ -24,7 +25,6 @@ export function buildWageModal(ctx){
   const{mode,idx}=S.wageModal;
   const wages=getWages();
   const entry=idx!==undefined?wages[idx]:null;
-  const LANG_LOCALE={ko:'ko-KR',en:'en-US',zh:'zh-CN',ja:'ja-JP',id:'id-ID',ru:'ru-RU',th:'th-TH',vi:'vi-VN'};
   const fmtWageDate=ds=>{const[y,m,d]=ds.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(LANG_LOCALE[S.lang]||'en-US',{month:'short',day:'2-digit',year:'numeric'});};
 
   const ov=document.createElement('div');
@@ -33,7 +33,7 @@ export function buildWageModal(ctx){
   if(mode==='delete'){
     ov.innerHTML=`<div class="modal">
       <h3 style="color:var(--danger)">${t('wageModalDelTitle')}</h3>
-      <div class="modal-sub" style="margin-bottom:20px;">${t('wageModalDelBody', entry.amount.toLocaleString(), fmtWageDate(entry.date))}</div>
+      <div class="modal-sub" style="margin-bottom:20px;">${t('wageModalDelBody', entry.amount.toLocaleString(numberLocale()), fmtWageDate(entry.date))}</div>
       <div class="m-actions">
         <button class="btn-sec" id="wm-cancel">${t('cancel')}</button>
         <button class="btn-del" id="wm-delete">${t('del')}</button>
@@ -123,6 +123,7 @@ export function buildWageModal(ctx){
 
   document.querySelectorAll('#wage-modal-ov').forEach(el=>el.remove());
   document.body.appendChild(ov);
+  acceptArabicWageDigits(ov.querySelector('#wm-amount'));
   // Mobile: drag the sheet down to dismiss (no-op above 540px).
   attachSheetGestures(ov, () => closeWageModal());
   ov.addEventListener('click',e=>{if(e.target.id==='wage-modal-ov')closeWageModal();});

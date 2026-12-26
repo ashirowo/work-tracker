@@ -26,8 +26,8 @@ import { pd, getMonday } from '../core/dates.js';
 import { obxWorkplaceHTML, obxWireWorkplace, obxNightHTML, obxWireNight, obxNeedsSchedPage } from '../ui/workplace-form.js';
 import { wireShareCodeInput, shareLookupByCode, shmEmptyHTML, shmFoundHeadHTML } from '../ui/share-widgets.js';
 import { WZI, SHM_IC_SEARCH } from '../ui/icons.js';
-import { escHTML, wageInputAttrs } from '../ui/dom.js';
-import { TR } from '../translations.js';
+import { escHTML, wageInputAttrs, numberLocale, acceptArabicWageDigits } from '../ui/dom.js';
+import { TR, LANGUAGE_OPTIONS as OB_LANGS, applyLanguage } from '../translations.js';
 
 export function initOnboarding(ctx){
   const { S, render, ld, sv, today, prefetchHolidays, flagImg,
@@ -132,21 +132,11 @@ export function initOnboarding(ctx){
     }catch(e){}
   }
 
-  const OB_LANGS=[
-    {code:'ko',label:'한국어'},
-    {code:'en',label:'English'},
-    {code:'zh',label:'中文'},
-    {code:'ja',label:'日本語'},
-    {code:'id',label:'Indonesia'},
-    {code:'ru',label:'Русский'},
-    {code:'th',label:'ภาษาไทย'},
-    {code:'vi',label:'Tiếng Việt'},
-  ];
   // Best-guess language from the browser so screen 1 usually needs zero taps.
   // Korean is the fallback, not English: this app is Korean labour law end to
   // end — won wages, the gov holiday API, 4대 보험 — so a browser we cannot
   // place is far likelier to belong to someone who reads Korean than someone
-  // who reads English. The other seven locales are here for the migrant
+  // who reads English. The other locales are here for the migrant
   // workforce those workplaces employ, which is exactly why the DETECTION
   // stays: a Vietnamese or Thai phone still selects its own language on sight.
   function detectLang(){
@@ -224,6 +214,7 @@ export function initOnboarding(ctx){
   if(OB.restored) OB.lang = ld('wt4_lang', OB.lang);
   // Sync app language to whatever OB has (so ot() works correctly on resume)
   S.lang = OB.lang;
+  applyLanguage(OB.lang);
 
   function ot(k){ const fn=TR[OB.lang]?TR[OB.lang][k]:undefined; return typeof fn==='function'?fn():(fn||k); }
   const OB_REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -298,11 +289,11 @@ export function initOnboarding(ctx){
           ${OB_WORDMARK}
           <p class="obx-tagline">${ot('obTagline')}</p>
         </div>
-        <div class="obx-langs" style="--i:1" role="group" aria-label="${ot('obStep1Title')}">
+        <div class="obx-langs" dir="ltr" style="--i:1" role="group" aria-label="${ot('obStep1Title')}">
           ${OB_LANGS.map(l=>`
             <button type="button" class="obx-lang${OB.lang===l.code?' obx-lang--active':''}" data-lang="${l.code}" aria-pressed="${OB.lang===l.code}">
               ${flagImg(l.code,'obx-lang-flag')}
-              <span class="obx-lang-label">${l.label}</span>
+              <span class="obx-lang-label" lang="${l.code}" dir="auto">${l.label}</span>
             </button>`).join('')}
         </div>
         <button type="button" class="btn-pri obx-cta obx-start" style="--i:2">${ot('obDoneBtn')} ${OI.arrow}</button>
@@ -420,7 +411,7 @@ export function initOnboarding(ctx){
         </div>
         <div class="obx-preview" style="--i:6">
           <span class="obx-preview-label">${ot('obPreviewLabel')}</span>
-          <span class="obx-preview-val" id="ob-preview-val">≈ ₩${obPreviewNet().toLocaleString()}</span>
+          <span class="obx-preview-val" id="ob-preview-val">≈ ₩${obPreviewNet().toLocaleString(numberLocale())}</span>
         </div>
         <button type="button" class="btn-pri obx-cta obx-next" style="--i:7">${ot('obNext')} ${OI.arrow}</button>`;
     }
@@ -539,7 +530,7 @@ export function initOnboarding(ctx){
       wireStepEvents();
     };
     if(OB_REDUCED){ swap(); return; }
-    body.style.setProperty('--dx',(direction>=0?14:-14)+'px');
+    body.style.setProperty('--dx',(direction>=0?14:-14)*(document.documentElement.dir==='rtl'?-1:1)+'px');
     body.classList.add('obx-leave');
     let done=false;
     const finish=()=>{
@@ -587,6 +578,7 @@ export function initOnboarding(ctx){
       // Returning user: everything is already in localStorage. No questions.
       OB.lang=ld('wt4_lang',OB.lang);
       S.lang=OB.lang;
+      applyLanguage(OB.lang);
       OB.restored=true;
       saveOBState();
       transitionTo(6,1); // straight to the welcome-back finale — zero questions
@@ -789,6 +781,7 @@ export function initOnboarding(ctx){
       btn.addEventListener('click',()=>{
         OB.lang=btn.dataset.lang;
         S.lang=OB.lang;
+        applyLanguage(OB.lang);
         saveOBState();
         body.innerHTML=buildStepHTML();
         wireStepEvents();
@@ -841,13 +834,14 @@ export function initOnboarding(ctx){
     const updatePreview=()=>{
       const el=document.getElementById('ob-preview-val');
       if(!el) return;
-      el.textContent='≈ ₩'+obPreviewNet().toLocaleString();
+      el.textContent='≈ ₩'+obPreviewNet().toLocaleString(numberLocale());
       el.classList.remove('obx-pop');
       void el.offsetWidth; // restart the pop animation
       el.classList.add('obx-pop');
     };
     const wageIn=document.getElementById('ob-wage-in');
     if(wageIn){
+      acceptArabicWageDigits(wageIn);
       wageIn.addEventListener('input',()=>{
         if(wageIn.validity.valid){ OB.wage=Number(wageIn.value); saveOBState(); updatePreview(); }
       });
@@ -964,6 +958,7 @@ export function initOnboarding(ctx){
     // 1. Save language
     sv('wt4_lang', OB.lang);
     S.lang = OB.lang;
+    applyLanguage(OB.lang);
 
     // 2. Initialize shift pattern — write directly to wt4_shifts.
     //    Anchors must cover ALL historical weeks (not just current/future),

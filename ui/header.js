@@ -1,3 +1,4 @@
+import { numberLocale, comparisonHTML } from './dom.js';
 import { accountStorage } from '../core/account-storage.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // ui/header.js — the app header + stats hero (Phase 8f).
@@ -26,7 +27,7 @@ import { accountStorage } from '../core/account-storage.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { signInWithGoogle, signOutUser, scheduleSync, getSyncStatus } from '../firebase.js';
-import { TR } from '../translations.js';
+import { TR, LANGUAGE_OPTIONS } from '../translations.js';
 import { mkds } from '../core/dates.js';
 import { isZeroDay } from '../domain/log-entries.js';
 import { SYNC_ICONS, ICON_SUN, ICON_MOON, ICON_GLOBE, ICON_GOOGLE, ICON_OFFLINE, flagImg } from './icons.js';
@@ -74,6 +75,9 @@ function t2(key,fallback){ const v=t(key); return v===key?fallback:v; }
 // updateSyncUI: lightweight badge refresh without full re-render.
 // Both the full header and the condensed scroll bar carry a badge, so this walks
 // every copy rather than a single id.
+function syncTips(){
+  return TR[S.lang]?.syncTips || {synced:'Synced',pending:'Syncing…',offline:'Offline, saved locally',idle:''};
+}
 export function updateSyncUI(){
   const badges=document.querySelectorAll('.sync-badge');
   if(!badges.length)return;
@@ -82,7 +86,7 @@ export function updateSyncUI(){
   // When the network is gone, always show the offline icon regardless of
   // what firebase.js reports (it may not have fired its 'offline' event yet).
   const effectiveStatus=isOffline?'offline':status;
-  const tips={synced:'Synced',pending:'Syncing…',offline:'Offline, saved locally',idle:''};
+  const tips=syncTips();
   // SYNC_ICONS is defined later in module scope (function hoisting isn't in play
   // for const, but updateSyncUI only ever runs after first render, by which time
   // the constant is initialised).
@@ -151,7 +155,7 @@ export function buildStats(){
   const prevMn=t('mn')[prevM];
   const deltaHTML=prevNet>0
     ?`<div class="stat-pay-delta${delta<0?' stat-pay-delta--neg':''}">
-        ${delta>=0?'▲ +':'▼ '}₩${Math.abs(delta).toLocaleString()} ${t('deltaFrom', prevMn)}
+        ${comparisonHTML(delta, '₩'+Math.abs(delta).toLocaleString(numberLocale()), t('deltaFrom', prevMn))}
       </div>`
     :'';
 
@@ -166,7 +170,7 @@ export function buildStats(){
         <div class="stat-pay-value" id="stat-pay-value" data-target="${net}">₩0</div>
         ${deltaHTML}
       </div>
-      <div class="stat-pay-ring">
+      <div class="stat-pay-ring" role="progressbar" aria-label="${t('targetHours')}" aria-valuenow="${hrsProgress}">
         <svg viewBox="0 0 ${RING_C*2} ${RING_C*2}" width="124" height="124">
           <defs>
             <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
@@ -183,7 +187,7 @@ export function buildStats(){
             data-target="${hrsProgress}"
             fill="var(--text)" font-size="19" font-weight="700" font-family="'Space Grotesk',Inter,system-ui,sans-serif">0%</text>
         </svg>
-        <div class="stat-pay-ring-sub">${hrs.toFixed(1)} / ${target}${t('hoursUnit')}</div>
+        <div class="stat-pay-ring-sub" dir="auto">${t('monthlyGoal')}</div>
       </div>
     </div>
     <div class="stat-mini-col">
@@ -192,7 +196,7 @@ export function buildStats(){
           <div class="stat-mini-top"><div class="stat-mini-icon"><i class="fa-solid fa-calendar-days"></i></div></div>
           <div class="stat-mini-label">${t('statDays').toUpperCase()}</div>
           <div class="stat-mini-value stat-count" data-target="${days}" data-dp="0">0</div>
-          <div class="stat-mini-sub">/ ${t('dayCount', totalDays)}</div>
+          <div class="stat-mini-sub">/ ${totalDays}</div>
         </div>
         <div class="stat-progress-bar"><div class="stat-progress-fill stat-progress-fill--blue stat-bar" data-target="${daysProgress}" style="width:0%"></div></div>
       </div>
@@ -201,7 +205,7 @@ export function buildStats(){
           <div class="stat-mini-top"><div class="stat-mini-icon stat-mini-icon--purple"><i class="fa-solid fa-clock"></i></div></div>
           <div class="stat-mini-label">${t('statHours').toUpperCase()}</div>
           <div class="stat-mini-value stat-count" data-target="${hrs.toFixed(1)}" data-dp="1">0.0</div>
-          <div class="stat-mini-sub">/ ${target}${t('hoursUnit')}</div>
+          <div class="stat-mini-sub">/ ${target}</div>
         </div>
         <div class="stat-progress-bar"><div class="stat-progress-fill stat-progress-fill--purple stat-bar" data-target="${hrsProgress}" style="width:0%"></div></div>
       </div>
@@ -219,7 +223,7 @@ export function buildStats(){
         <div class="stat-mini-icon stat-mini-icon--purple"><i class="fa-solid fa-clock"></i></div>
         <div class="smc-text">
           <div class="smc-value stat-count" data-target="${hrs.toFixed(1)}" data-dp="1">0.0</div>
-          <div class="smc-sub">${t('statHours').toUpperCase()} / ${target}${t('hoursUnit')}</div>
+          <div class="smc-sub">${t('statHours').toUpperCase()} / ${target}</div>
         </div>
       </div>
     </div>
@@ -236,16 +240,17 @@ export function buildStats(){
 // controls the real header already exposes, and nobody on a screen reader gains
 // anything from meeting a second theme toggle. It exists for the pointer.
 function buildHdrControls(mini){
+  const {account='Account', theme='Toggle theme', language='Language'}=TR[S.lang];
   const tabIdx=mini?' tabindex="-1"':'';
   // Sync badge — only shown when signed in; status from firebase.js.
   const ss=getSyncStatus();
-  const ssTip={synced:'Synced',pending:'Syncing…',offline:'Offline, saved locally',idle:''}[ss]||'';
+  const ssTip=syncTips()[ss]||'';
   const syncHTML=currentUser()
     ?`<span class="sync-badge sync-badge--${ss}" title="${ssTip}" aria-label="${ssTip}">${SYNC_ICONS[ss]||SYNC_ICONS.synced}</span>`
     :'';
   // Account trigger — avatar or initial; dropdown is a body-level portal (see attachListeners)
   const accountHTML=currentUser()
-    ?`<button class="hdr-icon-btn hdr-avatar-btn" data-hdr-action="account"${tabIdx} title="${currentUser().displayName||currentUser().email}" aria-label="Account">
+    ?`<button class="hdr-icon-btn hdr-avatar-btn" data-hdr-action="account"${tabIdx} title="${currentUser().displayName||currentUser().email}" aria-label="${account}">
         ${currentUser().photoURL
           ?`<img src="${currentUser().photoURL}" class="avatar" alt="">`
           :`<span class="avatar-initials">${(currentUser().displayName||currentUser().email||'?')[0].toUpperCase()}</span>`}
@@ -255,8 +260,8 @@ function buildHdrControls(mini){
         <span class="hdr-signin-label">${!navigator.onLine?t('offlineShort'):t('signIn')}</span>
       </button>`;
   // Theme + language triggers use inline SVGs to match the rest of the UI.
-  const themeHTML=`<button class="hdr-icon-btn" data-hdr-action="theme"${tabIdx} title="Toggle theme" aria-label="Toggle theme">${S.theme==='dark'?ICON_SUN:ICON_MOON}</button>`;
-  const langHTML=`<button class="hdr-icon-btn" data-hdr-action="lang"${tabIdx} title="Language" aria-label="Language">${ICON_GLOBE}</button>`;
+  const themeHTML=`<button class="hdr-icon-btn" data-hdr-action="theme"${tabIdx} title="${theme}" aria-label="${theme}">${S.theme==='dark'?ICON_SUN:ICON_MOON}</button>`;
+  const langHTML=`<button class="hdr-icon-btn" data-hdr-action="lang"${tabIdx} title="${language}" aria-label="${language}">${ICON_GLOBE}</button>`;
   // Signed out, the sign-in pill sits OUTSIDE the cluster — it is a call to
   // action, not another utility segment, and the cluster's glass would mute it.
   return`<div class="hdr-cluster">
@@ -407,9 +412,9 @@ export function attachHeaderListeners(){
     const r=trigger.getBoundingClientRect();
     menu.style.position='fixed';
     menu.style.top=(r.bottom+6)+'px';
-    // Align right edge of menu to right edge of trigger
+    // Align the menu to the trigger’s end edge and keep it in the viewport.
     const menuW=menu.offsetWidth||200;
-    let left=r.right-menuW;
+    let left=document.documentElement.dir==='rtl' ? Math.min(r.left, innerWidth-menuW-8) : r.right-menuW;
     if(left<8)left=8; // don't go off-screen left
     menu.style.left=left+'px';
     menu.style.right='auto';
@@ -430,9 +435,8 @@ export function attachHeaderListeners(){
   const langBtns=document.querySelectorAll('[data-hdr-action="lang"]');
   if(langBtns.length){
     const langPortal=createPortalDropdown('lang-menu',
-      ['ko','en','zh','ja','id','ru','th','vi'].map(l=>{
-        const names={ko:'한국어',en:'English',zh:'中文',ja:'日本語',id:'Indonesia',ru:'Русский',th:'ภาษาไทย',vi:'Tiếng Việt'};
-        return `<button class="hdr-dropdown-item${S.lang===l?' hdr-dropdown-item--active':''}" data-lang="${l}">${flagImg(l,'flag-ico')}${names[l]}</button>`;
+      LANGUAGE_OPTIONS.map(({code:l, label})=>{
+        return `<button class="hdr-dropdown-item${S.lang===l?' hdr-dropdown-item--active':''}" data-lang="${l}">${flagImg(l,'flag-ico')}<span lang="${l}">${label}</span></button>`;
       }).join(''));
     // Wire language buttons inside portal
     langPortal.querySelectorAll('[data-lang]').forEach(b=>b.addEventListener('click',e=>{

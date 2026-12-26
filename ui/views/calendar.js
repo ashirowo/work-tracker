@@ -24,6 +24,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { isSun, isSat, pad, mkds, pd, getMonday } from '../../core/dates.js';
+import { compactHours } from '../dom.js';
 import { createRibbon, monthRow, cellDate, WINDOW_ROWS,
          monthWeek, monthWeekEnd, weekDate } from '../calendar-ribbon.js';
 
@@ -110,7 +111,7 @@ function weekPillHTML(wi, focus){
   const ghost = focus && (wi<monthWeek(focus.y,focus.m) || wi>monthWeekEnd(focus.y,focus.m));
   return`<button class="wsb ${sh==='day'?'day-on':'night-on'}${ghost?' wsb--ghost':''}"`
     +` data-ws="${ws}" data-wi="${wi}">`
-    +`<i class="fa-solid ${sh==='day'?'fa-sun':'fa-moon'}"></i> ${d.getMonth()+1}/${d.getDate()}</button>`;
+    +`<i class="fa-solid ${sh==='day'?'fa-sun':'fa-moon'}"></i> ${S.lang==='ar' ? d.getDate()+'/'+(d.getMonth()+1) : (d.getMonth()+1)+'/'+d.getDate()}</button>`;
 }
 
 function weekPillsHTML(from, to, focus){
@@ -177,10 +178,10 @@ function dayCellHTML(s, todayStr, logs, focusKey){
       else if(dayShift==='night') pillCls+=' dc-eff-pill--night';
       else if(dayShift==='double') pillCls+=' dc-eff-pill--double';
       else pillCls+=' dc-eff-pill--day';
-      effPill=`<div class="${pillCls}">${effHrs%1===0?effHrs:effHrs.toFixed(1)}h</div>`;
+      effPill=`<div class="${pillCls}">${compactHours(effHrs%1===0?effHrs:effHrs.toFixed(1),t('hoursUnit'),S.lang)}</div>`;
     }
   }
-  return`<div class="${cls}" data-date="${s}" data-mo="${mo}">`
+  return`<div class="${cls}" data-date="${s}" data-mo="${mo}"${tod?' aria-current="date"':''}>`
     +`${todayBadge}${holDot}<div class="dn">${d}</div>${shiftIcon}${effPill}</div>`;
 }
 
@@ -242,7 +243,7 @@ function chromeParts(y,m){
       <span class="quick-log-cta__ico">${shIcon}</span>
       <span class="quick-log-cta__text">
         <span class="quick-log-cta__title">${t('quickLogToday')}</span>
-        <span class="quick-log-cta__sub">${shLabel} · ${_quickDef.regHrs}${t('hoursUnit')}</span>
+        <span class="quick-log-cta__sub">${shLabel} · ${compactHours(_quickDef.regHrs,t('hoursUnit'),S.lang)}</span>
       </span>
       <span class="quick-log-cta__plus">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>

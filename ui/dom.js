@@ -28,3 +28,34 @@ export function animateModalClose(selector, callback) {
 }
 
 export const escHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Match Arabic pay amounts to the Latin digits used in time and date fields.
+// Other languages retain the device's existing number formatting.
+export function numberLocale(){
+  return document.documentElement.lang === 'ar' ? 'en-US' : undefined;
+}
+// Isolate signed amounts inside translated sentences so ₩ stays with its digits.
+export function isolateAmount(amount){
+  return document.documentElement.dir === 'rtl' ? '\u2066' + amount + '\u2069' : amount;
+}
+// Keep the arrow and amount in a single LTR run even when the caption is RTL.
+export function comparisonHTML(change, amount, caption){
+  const arrow=change>0?'▲ ':change<0?'▼ ':'';
+  return `<bdi dir="ltr">${arrow}${amount}</bdi><span>${caption}</span>`;
+}
+export function monthDay(month, day){
+  return document.documentElement.lang === 'ar' ? day + ' ' + month : month + ' ' + day;
+}
+export function compactHours(value, unit, lang){
+  const space=lang==='ar'||lang==='ru'||lang==='th'?'\u202f':'';
+  return value+space+unit;
+}
+export function acceptArabicWageDigits(input){
+  input.addEventListener('input', () => {
+    const digits = input.value.replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 15));
+    if(digits === input.value) return;
+    const pos = input.selectionStart;
+    input.value = digits;
+    input.setSelectionRange(pos, pos);
+  });
+}

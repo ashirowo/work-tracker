@@ -295,15 +295,23 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
   const avgSalary=salaryMonths.length
     ? Math.round(salaryMonths.reduce((sum,ym)=>sum+monthData[ym].net,0)/salaryMonths.length)
     : null;
+  const avgMonthlyHours=salaryMonths.length
+    ? salaryMonths.reduce((sum,ym)=>sum+monthData[ym].hrs,0)/salaryMonths.length
+    : null;
 
   // Best Month: how much the best past month beats the runner-up, plus the
   // hours/days that actually produced it.
-  let bestMonthDeltaPct=null;
+  let bestMonthDeltaPct=null, runnerUpYM=null;
   if(pastBestYM){
     const _bestNet=monthData[pastBestYM].net;
-    const _runnerUp=months.filter(m=>m!==pastBestYM&&m!==curYM)
-      .reduce((best,m)=>monthData[m].net>best?monthData[m].net:best,0);
-    if(_runnerUp>0) bestMonthDeltaPct=((_bestNet-_runnerUp)/_runnerUp*100);
+    for(const ym of months){
+      if(ym===pastBestYM || ym===curYM) continue;
+      if(monthData[ym].net > (runnerUpYM ? monthData[runnerUpYM].net : 0)) runnerUpYM=ym;
+    }
+    if(runnerUpYM){
+      const runnerUpNet=monthData[runnerUpYM].net;
+      bestMonthDeltaPct=(_bestNet-runnerUpNet)/runnerUpNet*100;
+    }
   }
   const bestMonthHrs=bestMonthYM?monthData[bestMonthYM].hrs:null;
   const bestMonthDays=bestMonthYM?monthData[bestMonthYM].days:null;
@@ -326,8 +334,8 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
     bestMonthYM, pastBestYM, soleBestMonth, allTimeTopDay,
     chart: { months: chartMonths, values: chartValues },
     target, remaining, hrsWorked, hrsRemaining, hrsProgress,
-    avgSalary, salaryMonthCount:salaryMonths.length,
-    bestMonthDeltaPct, bestMonthHrs, bestMonthDays,
+    avgSalary, avgMonthlyHours, salaryMonthCount:salaryMonths.length,
+    bestMonthDeltaPct, runnerUpYM, bestMonthHrs, bestMonthDays,
     bestDayHrs, bestDayAbovePct,
   };
 }

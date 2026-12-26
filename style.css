@@ -3992,12 +3992,10 @@ body.modal-open .hdr-mini{pointer-events:none;}
 
 /* ── Responsive: mobile → 2×2 ── */
 @media(max-width:600px){
-  .ov-stat4-row{
-    grid-template-columns:repeat(2,1fr);
-  }
+  .ov-stat4-row{gap:9px;grid-template-columns:repeat(2,minmax(0,1fr));}
   .ov-stat4-val,
   .ov-stat4-hrs-val{
-    font-size:var(--fs-600);
+    font-size:clamp(18px,5vw,20px);
   }
 }
 
@@ -11135,10 +11133,37 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 :lang(ar) .ov-stat4-foot--stack{margin-top:0;flex:1;}
 :lang(ar) .ov-stat4-foot--stack :is(.ov-stat4-delta,.ov-stat4-badge){margin-top:auto;}
 :lang(ar) .ov-stat4-val{margin-bottom:8px;}
+@media(max-width:600px){
+  .ov-stat4-row .ov-stat4-card{padding:11px;min-height:0;}
+  .ov-stat4-card>.ov-stat4-header{gap:6px;min-height:30px;margin-bottom:8px;}
+  .ov-stat4-icon{width:26px;height:26px;font-size:12px;}
+  .ov-stat4-header-text{gap:1px;}
+  .ov-stat4-label{letter-spacing:0.01em;font-size:12px;}
+  :lang(ar) .ov-stat4-label{font-size:13px;}
+  .ov-stat4-header-sub,.ov-stat4-bar-pct,.ov-stat4-hrs-target{font-size:12px;}
+  .ov-stat4-card :is(.ov-stat4-hrs-row,.ov-stat4-val){margin-bottom:4px;line-height:1.15;}
+  .ov-stat4-bar-wrap{margin-bottom:0;line-height:1.3;}
+  .ov-stat4-card .ov-stat4-secondary{font-size:13px;line-height:1.4;margin-bottom:0;padding-bottom:4px;}
+
+  /* Keep details next to the value and push only the badge to the bottom. */
+  .ov-stat4-card>.ov-stat4-foot{
+    flex:1;margin-top:0;flex-flow:column nowrap;align-items:flex-start;
+    justify-content:flex-start;gap:2px;
+  }
+  .ov-stat4-foot .ov-stat4-secondary--accent{order:-1;}
+  .ov-stat4-foot :is(.ov-stat4-badge,.ov-stat4-delta){
+    margin-top:auto;
+    padding:3px 7px;font-size:12px;line-height:1.5;gap:4px;
+  }
+  .ov-stat4-foot .ov-stat4-badge i{font-size:12px;}
+}
 :lang(ar) .ov-breakdown-stat-label{line-height:1.5;min-height:3em;}
 @media(max-width:380px){
-  :lang(ar) .ov-stat4-card{padding:11px;}
   :lang(ar) .ov-proj-stat{padding-inline:6px;gap:5px;}
   :lang(ar) .ov-breakdown-footer{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;}
   :lang(ar) .ov-breakdown-stat-label{min-height:0;}
+}
+@media(max-width:400px){
+  .ov-stat4-row .ov-stat4-card{padding-inline:8px;}
+  .ov-stat4-foot .ov-stat4-delta{padding-inline:4px;gap:2px;}
 }

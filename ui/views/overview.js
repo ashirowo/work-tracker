@@ -78,7 +78,7 @@ export function buildOverview(ctx){
   const D=computeOverviewData(env,{nowDate:new Date(),todayStr,targetHrs:S.targetHrs});
   const {monthData,months,curYM,curData,curBaseNet,projection,projectionLow,projectionHigh,
     bestMonthYM,soleBestMonth,allTimeTopDay,target,hrsWorked,hrsRemaining,hrsProgress,
-    avgSalary,avgMonthlyHours,salaryMonthCount,bestMonthDeltaPct,runnerUpYM,bestMonthHrs,bestMonthDays,
+    avgSalary,avgMonthlyHours,salaryMonthCount,bestMonthDeltaPct,runnerUpYM,bestMonthHrs,
     bestDayHrs,bestDayAbovePct}=D;
   const chartMonths=D.chart.months, chartValues=D.chart.values;
 
@@ -280,7 +280,6 @@ export function buildOverview(ctx){
         <div class="ov-stat4-val ov-stat4-val--gold">${bestMonthYM?ovNum('bestm',monthData[bestMonthYM].net,{pre:'₩',delay:400}):'–'}</div>
         ${bestMonthYM?`<div class="ov-stat4-foot ov-stat4-foot--stack">
           ${bestMonthHrs!=null?`<div class="ov-stat4-secondary">${t('ovHourCount',fmtHrs(bestMonthHrs))}</div>`:''}
-          ${bestMonthDays!=null?`<div class="ov-stat4-secondary">${t('dayCount',bestMonthDays)}</div>`:''}
           ${
             soleBestMonth
               ? `<div class="ov-stat4-badge ov-stat4-badge--gold"><i class="fa-solid fa-crown"></i> ${t('ovSoleMonth')}</div>`
@@ -511,7 +510,6 @@ function buildOverviewEmpty(){
             <div class="ov-stat4-val ov-stat4-val--gold">${sk('104px','22px')}</div>
             <div class="ov-stat4-foot ov-stat4-foot--stack">
               <div class="ov-stat4-secondary">${t('ovHourCount',168)}</div>
-              <div class="ov-stat4-secondary">${t('dayCount',21)}</div>
               <div class="ov-stat4-delta ov-stat4-delta--up">${comparisonHTML(12,'12%',t('deltaFrom',prevMonth))}</div>
             </div>
           </div>

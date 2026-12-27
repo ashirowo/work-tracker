@@ -23,6 +23,7 @@ import { accountStorage } from '../../core/account-storage.js';
 import { pad, mkds, pd, isSat } from '../../core/dates.js';
 import { TR, LANGUAGE_OPTIONS, LANG_LOCALE } from '../../translations.js';
 import { activeWageIdx } from '../../domain/wage-history.js';
+import { hasWorkedBy } from '../../domain/log-entries.js';
 import { DEFAULT_INSURANCE } from '../../domain/deductions.js';
 import { ruleRowsHTML } from '../icons.js';
 import { animateStatsHero } from '../motion.js';
@@ -68,13 +69,13 @@ export function buildSettings(ctx){
   const holA=isHolAuto();
   const currentWage=getWage();
 
-  // ── Wage timeline rows (newest first, up to 4) ────────────────────────────
+  // ── Wage timeline rows (newest first) ────────────────────────────────────
   const fmtWageDate=ds=>{const[y,m,d]=ds.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(LANG_LOCALE[S.lang]||'en-US',{month:'short',day:'2-digit',year:'numeric'});};
   // The "current" row is the entry active today (last one with date ≤ today),
   // matching wageFor()/getWage(). This may not be the newest row if a future-
   // dated wage change exists.
   const activeIdx=activeWageIdx(wages, today());
-  const wageRows=wages.slice().reverse().slice(0,4).map((w,i)=>{
+  const wageRows=wages.slice().reverse().map((w,i)=>{
     const realIdx=wages.length-1-i;
     const isFirst=realIdx===0;
     const isCurrent=realIdx===activeIdx;
@@ -83,7 +84,7 @@ export function buildSettings(ctx){
         <div class="sw-dot${isCurrent?' sw-dot--active':''}"></div>
       </div>
       <div class="sw-row-glass">
-        <div class="sw-date">${fmtWageDate(w.date)}</div>
+        <div class="sw-date">${fmtWageDate(w.date)}${w.date>today()?`<small class="sw-scheduled">${t('wageScheduled')}</small>`:''}</div>
         ${isCurrent?`<span class="sw-current-badge sw-current-badge--mobile-only">${t('wageBadgeCurrent')}</span>`:''}
         <div class="sw-amount">₩${w.amount.toLocaleString(numberLocale())}</div>
         <button class="sw-three-dot" data-wage-menu="${realIdx}" aria-label="${TR[S.lang].wageOptions || 'Options'}" title="${TR[S.lang].wageOptions || 'Edit or delete'}">
@@ -613,7 +614,8 @@ function buildExportCardInline(){
   const mnames=t('mn');
   function optLabel(ym){const[y,m]=ym.split('-');return`${mnames[parseInt(m)-1]} ${y}`;}
 
-  const totalEntries=Object.keys(logs).length;
+  const cutoff=today();
+  const totalEntries=Object.keys(logs).filter(ds=>ds<=cutoff).length;
   function fmtSize(kb){return kb>=1024?`${(kb/1024).toFixed(1)} MB`:`${Math.round(kb)} KB`;}
 
   const curLang=getLang();
@@ -1387,6 +1389,7 @@ export function wireSettings(ctx){
     let changed = false;
     Object.keys(HOLIDAYS).forEach(ds => {
       if(ds >= todayStr) return;                          // skip today and future
+      if(!hasWorkedBy(logs, ds)) return;
       const w = wageFor(ds);
       const sf = shiftFor(ds);
       if(!logs[ds]) {

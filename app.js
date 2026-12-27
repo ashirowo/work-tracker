@@ -2,7 +2,7 @@ import { accountStorage } from './core/account-storage.js';
 import { scheduleSync, currentAccount,
          createShare, deleteShare, listMyShares } from './firebase.js';
 import { packShare, unpackShare, normalizeShareCode, formatShareCode } from './share.js';
-import { TR, normLang, applyLanguage } from './translations.js';
+import { TR, normLang, applyLanguage, LANG_LOCALE } from './translations.js';
 import { buildRulesRows } from './calc.js';
 import { DEFAULT_PROFILE, isUsableProfile } from './profile.js';
 import { needsNightSchedule } from './profile-v2.js';
@@ -10,7 +10,7 @@ import { showSnackbar } from './ui/snackbar.js';
 import { pad, mkds, pd, dowOf, isSun, isSat, getMonday } from './core/dates.js';
 import { isZeroDay } from './domain/log-entries.js';
 import { shiftForIn, applyAnchor, recentAnchorsFixedDay } from './domain/shift-pattern.js';
-import { normalizeWages, wageForIn } from './domain/wage-history.js';
+import { normalizeWages, wageForIn, schedule2027, increase2027 } from './domain/wage-history.js';
 import { DEFAULT_INSURANCE, careRateOfGross as careRateOf, insuranceRate as insRateOf, applyDeductionRate } from './domain/deductions.js';
 import { calcWageIn, liveGrossIn, autoEffIn, allWeekdaysLoggedIn, probeHoursIn, engineDayClassIn, baseEffForIn, bucketKeysIn, bucketForIn, bucketDeterministicEffIn } from './domain/earnings.js';
 import { defaultLogForIn, buildQuickLogEntryIn } from './domain/quick-log.js';
@@ -91,7 +91,7 @@ function getUpcomingHolidays(limit = 3) {
   return getUpcomingIn(HOLIDAYS, today(), limit).map(h => ({ ...h, name: holName(h.ds) }));
 }
 
-const DEFAULT_WAGE=10320,DEFAULT_TAX=3.3;
+const DEFAULT_TAX=3.3;
 
 // ── Deductions ───────────────────────────────────────────────────────────────
 // Two mutually-exclusive modes decide what's subtracted from gross pay:
@@ -144,12 +144,19 @@ function saveShifts(s){sv('wt4_shifts',s);scheduleSync();}
 // Timeline resolution + both read-migrations live in domain/wage-history.js;
 // this adapter persists when a migration dirtied the data.
 function getWages(){
-  const { wages, dirty, fromLegacy } = normalizeWages(ld('wt4_wages', null), ld('wt4_wage', null), DEFAULT_WAGE);
-  if(dirty){ sv('wt4_wages', wages); if(fromLegacy) accountStorage.removeItem('wt4_wage'); }
+  const { wages, dirty, fromLegacy } = normalizeWages(ld('wt4_wages', null), ld('wt4_wage', null));
+  if(dirty && accountStorage.getItem('wt4_onboarding')==='done'){
+    sv('wt4_wages', wages);
+    if(fromLegacy) accountStorage.removeItem('wt4_wage');
+  }
   return wages;
 }
-function saveWages(wages){ sv('wt4_wages', wages); scheduleSync(); }
-function wageFor(dateStr){ return wageForIn(getWages(), dateStr, DEFAULT_WAGE); }
+function saveWages(wages){
+  sv('wt4_wages', wages);
+  sv('wt4_mig_wage_2027',true);
+  scheduleSync();
+}
+function wageFor(dateStr){ return wageForIn(getWages(), dateStr); }
 // Current wage (for display in settings / modal default)
 function getWage(){ return wageFor(today()); }
 function isHol(s){return!!HOLIDAYS[s];}
@@ -337,7 +344,7 @@ function refreshStats(){
 // The Calendar view's surface.
 function calendarCtx(){
   return { S, t, render, today, getLogs, saveLogs, getShifts, saveShifts, shiftFor,
-           toggleShift, isHol, holName, isHolAuto, allWeekdaysLogged, defaultLogFor,
+           toggleShift, isHol, holName, getProfile, allWeekdaysLogged, defaultLogFor,
            buildQuickLogEntry, autoEff, ensureHolidays, HOLIDAYS,
            showUndoToast, openDayModal, refreshStats };
 }
@@ -351,7 +358,7 @@ function overviewCtx(){
 // The onboarding flow's surface. openImportModal wraps the
 // grandfathered-user join link so onboarding needn't know wpShareCtx.
 function onboardingCtx(){
-  return { S, render, ld, sv, today, prefetchHolidays, flagImg, DEFAULT_WAGE, DEFAULT_TAX,
+  return { S, render, ld, sv, today, prefetchHolidays, flagImg, DEFAULT_TAX,
            currentUser: () => CURRENT_USER,
            openImportModal: (prefill, opts) => buildImportModal(wpShareCtx(), prefill, opts) };
 }
@@ -374,7 +381,7 @@ function settingsCtx(){
 // sync helpers run outside the render cycle. All members are stable refs; the
 // reassigned CURRENT_USER passes as the currentUser() accessor.
 function headerCtx(){
-  return { S, t, render, sv, switchTab, currentUser: () => CURRENT_USER,
+  return { S, t, render, sv, switchTab, env:APP_ENV, currentUser: () => CURRENT_USER,
            getLogs, autoGross, autoEff, applyTax, getActiveDeductionPct, getDeductionNoun };
 }
 
@@ -425,8 +432,26 @@ function tabButton(id,key,icon){
     +`<span class="tab-lb">${t(key)}</span></button>`;
 }
 
+function increaseIndex(){
+  return getWages().findIndex(w=>w.date===increase2027.date && w.amount===increase2027.amount);
+}
+function wageNotice(){
+  if(!ld('wt4_wage_notice_2027',false)) return '';
+  if(increaseIndex()<0){
+    accountStorage.removeItem('wt4_wage_notice_2027');
+    return '';
+  }
+  const rate='<bdi>₩'+increase2027.amount.toLocaleString(LANG_LOCALE[S.lang])+'</bdi>';
+  return `<aside class="wage-notice" role="status">
+    <div><strong>${t('increaseTitle')}</strong><p>${t('increaseBody',rate)}</p></div>
+    <div class="wage-notice-actions"><button id="review-increase">${t('reviewIncrease')}</button>
+    <button id="dismiss-increase">${t('dismissIncrease')}</button></div>
+  </aside>`;
+}
+
 function buildApp(){
   return`${buildHeaderHTML()}
+  ${wageNotice()}
   ${buildStats()}
   <div class="tab-row" id="tab-row">
     ${tabButton('calendar','tabCal',NAV.calendar)}
@@ -596,6 +621,16 @@ function storedPatternIsFixedDay(){
 // per full render; otherwise switchTab()'s re-attach would stack duplicates.
 let _headerBound=false;
 function attachListeners(){
+  function dismissIncrease(){
+    accountStorage.removeItem('wt4_wage_notice_2027');
+    document.querySelector('.wage-notice')?.remove();
+  }
+  document.getElementById('dismiss-increase')?.addEventListener('click',dismissIncrease);
+  document.getElementById('review-increase')?.addEventListener('click',()=>{
+    dismissIncrease();
+    const idx=increaseIndex();
+    if(idx>=0){ S.wageModal={mode:'edit',idx}; render(); }
+  });
   // The active page's own listeners and after-injection passes — the Overview's
   // entrance/count-up motion and charts, the Calendar's month nav and day cells,
   // or the Settings cards. The pager calls this same function for a page it is
@@ -669,6 +704,15 @@ initHeader(headerCtx());   // bind the header module before the first render
 // zero setup questions. Their cloud pull already rehydrated localStorage.
 initOnboarding(onboardingCtx());
 
+// Signed-in accounts make this decision in the Firestore transaction.
+if(!CURRENT_USER && accountStorage.getItem('wt4_onboarding')==='done' && !ld('wt4_mig_wage_2027',false)){
+  const scheduled=schedule2027(getWages(),today());
+  if(scheduled){
+    saveWages(scheduled);
+    sv('wt4_wage_notice_2027',true);
+  }
+}
+
 // ── One-time migration: pin existing users to the Iljitech preset ──────────────
 // The selectable preset system ships with this release. Before it, every user's
 // pay math WAS the hardcoded factory rulebook — DEFAULT_PROFILE, id
@@ -701,3 +745,26 @@ initOnboarding(onboardingCtx());
 render();
 prefetchHolidays();
 startSyncTicker();
+
+// Plans become ordinary logs by local date alone. Also catch suspended
+// browsers and restored tabs, where the midnight timer may not have run.
+let displayedDay=today(), dayTimer;
+function checkLocalDay(){
+  clearTimeout(dayTimer);
+  const now=new Date();
+  const midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+  dayTimer=setTimeout(checkLocalDay,midnight-now+100);
+  const next=today();
+  if(next===displayedDay) return;
+  const previous=pd(displayedDay);
+  if(S.calY===previous.getFullYear() && S.calM===previous.getMonth()){
+    S.calY=now.getFullYear();
+    S.calM=now.getMonth();
+  }
+  displayedDay=next;
+  render();
+}
+checkLocalDay();
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) checkLocalDay(); });
+window.addEventListener('pageshow',checkLocalDay);
+window.addEventListener('focus',checkLocalDay);

@@ -1625,6 +1625,8 @@ body.modal-open .hdr-mini{pointer-events:none;}
   width:fit-content;
 }
 .stat-pay-delta--neg{ color:var(--danger);background:var(--danger-bg); }
+.stat-plans{margin-top:8px;font-size:var(--fs-100);color:var(--text-muted);}
+.stat-plans bdi{color:var(--text);font-weight:700;white-space:nowrap;}
 .stat-pay-ring-sub{
   font-size:var(--fs-100);color:var(--text-muted);font-weight:600;
   text-align:center;margin-top:8px;letter-spacing:0.01em;
@@ -2049,6 +2051,10 @@ body.modal-open .hdr-mini{pointer-events:none;}
 /* Double-shift days — matches the teal .dc-shift--double icon; only shown
    in the legend when the displayed month actually has a logged double shift. */
 .cal-leg-item--double{ color:#00d2be; }
+.cal-leg-item--planned{color:var(--text-muted);}
+.cal-leg-item--planned::before{
+  content:"";width:11px;height:11px;border-radius:3px;border:1px dashed currentColor;
+}
 
 /* ── Day cell shift icons ── */
 .dc-today-badge{
@@ -2456,16 +2462,27 @@ body.modal-open .hdr-mini{pointer-events:none;}
   .dc-shift{ font-size:var(--fs-300); }
   .dc-eff-pill{ display:none; }
 }
-.dc:hover:not(.empty):not(.future){
+.dc:hover:not(.empty):not(.dc--ghost){
   border-color:rgba(255,255,255,0.1);
   transform:scale(1.04);
   z-index:1;
 }
 
 /* Empty / future */
-.dc.empty,.dc.future{ cursor:default; }
-.dc.empty{ opacity:0; }
-.dc.future{ opacity:0.28; }
+.dc.empty{ cursor:default; opacity:0; }
+.dc.future{ opacity:0.65; }
+.dc.future.planned:not(.dc--ghost){
+  opacity:1;
+  outline:1px dashed var(--text-muted);
+  outline-offset:-2px;
+}
+@media(max-width:540px){
+  .dc.planned .dc-eff-pill{display:block;}
+}
+@container (max-width:60px){
+  .dc.planned .dc-eff-pill{display:block;font-size:10px;line-height:1.1;padding:1px 2px;margin:0;}
+  .dc.planned .dc-shift{position:absolute;top:3px;left:3px;font-size:8px;}
+}
 
 /* Day-of-week tint on number */
 .dc.csun .dn{ color:rgba(255,138,158,0.95); }
@@ -2677,7 +2694,7 @@ body.modal-open .hdr-mini{pointer-events:none;}
   box-shadow:0 1px 3px rgba(20,30,80,0.06),0 1px 0 rgba(20,30,80,0.03);
   border-color:transparent;
 }
-[data-theme="light"] .dc:hover:not(.empty):not(.future){
+[data-theme="light"] .dc:hover:not(.empty):not(.dc--ghost){
   box-shadow:0 3px 10px rgba(20,30,80,0.10);
   border-color:transparent;
 }
@@ -2688,7 +2705,7 @@ body.modal-open .hdr-mini{pointer-events:none;}
 [data-theme="light"] .dc.future{
   background:#fff;
   box-shadow:0 1px 2px rgba(20,30,80,0.04);
-  opacity:0.4;
+  opacity:0.7;
 }
 /* Day shift — faint warm tint on white */
 [data-theme="light"] .dc.logged{
@@ -7127,6 +7144,22 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 }
 
 /* ── Wage timeline ── */
+.wage-notice{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:12px;margin-bottom:16px;padding:16px 18px;border-radius:var(--radius-lg);
+  background:var(--info-bg);border:1px solid rgba(124,147,255,.3);
+  color:var(--text);font-size:var(--fs-300);
+}
+.wage-notice>div:first-child{flex:1 1 320px;}
+.wage-notice p{margin:4px 0 0;line-height:1.5;font-size:var(--fs-200);}
+.wage-notice-actions{display:flex;flex-wrap:wrap;gap:8px;}
+.wage-notice-actions button{
+  border:1px solid rgba(124,147,255,.4);border-radius:var(--radius-md);
+  padding:10px 14px;background:var(--bg-card);color:var(--text);
+  cursor:pointer;font:inherit;font-weight:600;
+}
+#review-increase{background:#4759c8;color:white;}
+.sw-scheduled{display:block;color:var(--info);margin-top:2px;}
 .sw-timeline-scroll{
   /* Horizontal inset gives the active dot's glow (left) and the current row's
      box-shadow (right) room before any clip. Vertical inset is smaller so it
@@ -10403,12 +10436,11 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 /* The day cell — the most-tapped control in the app. Matches the 0.92 the
    header icon buttons already use; both are small squares.
 
-   The :not()s are load-bearing twice over. They exclude the padding and
-   future cells, which are already cursor:default and not tappable — and they
-   lift this rule to (0,4,0) so it beats .dc:hover:not(.empty):not(.future),
+   The :not()s exclude padding and neighbouring months, and
+   lift this rule to (0,4,0) so it beats .dc:hover:not(.empty):not(.dc--ghost),
    which sets scale(1.04). At (0,2,0) the hover rule won and a press on a
    hover-capable device showed nothing at all. */
-.dc:active:not(.empty):not(.future){
+.dc:active:not(.empty):not(.dc--ghost){
   transform:scale(0.92);
   transition:transform var(--dur-fast) var(--ease-standard);
 }
@@ -10467,7 +10499,7 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 @media (prefers-reduced-motion:reduce){
   /* Matches the press rule's :not()s — a media query adds no specificity, so
      a bare .dc:active here would lose to the (0,4,0) rule above. */
-  .dc:active:not(.empty):not(.future),
+  .dc:active:not(.empty):not(.dc--ghost),
   .tab:active,
   .shift-tog:active,
   .ov-range-btn:active,
@@ -10584,13 +10616,8 @@ tr.wage-row--editing td{background:var(--primary-glow);}
    others going dark. Driven by a class rather than a per-frame value, so the
    cost is one CSS transition no matter how many cells are on screen.
 
-   :not(.future) is load-bearing. A future day has nothing logged in it, so
-   there is nothing for the bloom to reveal — and without the exclusion this
-   rule (0,3,0) outranked .dc.future (0,2,0) and undimmed every future day in
-   the neighbouring months, so a whole block of them flared up mid-slide while
-   the focused month's future days stayed correctly dim. Future stays future
-   whatever else is happening. */
-.cal-ribbon.is-travelling .dc.dc--ghost:not(.future){ opacity:0.86; }
+   Leave unplanned future days dimmed during navigation. */
+.cal-ribbon.is-travelling .dc.dc--ghost:is(:not(.future),.planned){ opacity:0.86; }
 
 /* Today survives being ghosted at a little above its neighbours. It is the one
    cell that has to stay findable, so you can see where today went rather than
@@ -10826,7 +10853,7 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 
 /* A cell under a finger that is mid-scrub is not being pressed. Beats the
    (0,4,0) press rule in §31, which is why the :not()s are repeated. */
-.cal-ribbon.is-travelling .dc:active:not(.empty):not(.future){
+.cal-ribbon.is-travelling .dc:active:not(.empty):not(.dc--ghost){
   transform:none;
 }
 

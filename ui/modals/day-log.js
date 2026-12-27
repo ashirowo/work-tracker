@@ -13,6 +13,7 @@
 import { animateModalClose, numberLocale, monthDay, isolateAmount } from '../dom.js';
 import { attachSheetGestures } from '../motion.js';
 import { dowOf, pd } from '../../core/dates.js';
+import { hasWorkedBy } from '../../domain/log-entries.js';
 
 // Bound from ctx on each open:
 let t, render, getLogs, saveLogs, wageFor, calcWage, isHol, isSat, isSun, holName,
@@ -22,6 +23,7 @@ let t, render, getLogs, saveLogs, wageFor, calcWage, isHol, isSat, isSun, holNam
 export function buildModal(ctx){
   ({t,render,getLogs,saveLogs,wageFor,calcWage,isHol,isSat,isSun,holName,isHolAuto,allWeekdaysLogged,shiftFor,showUndoToast,getActiveDeductionPct,getDeductionNoun,S,openAllShifts}=ctx);
   const{date,existing}=S.modal;
+  const isPlan=()=>date>ctx.today();
   const holDay=isHol(date),sun=isSun(date)&&!isHol(date),sat=isSat(date)&&!isHol(date);
   const weekShift=shiftFor(date);
   const dn=t('dn'),mn=t('mn'),dw=dowOf(date);
@@ -42,6 +44,14 @@ export function buildModal(ctx){
     : (sun ? 0 : holDay ? (ms.holCredit ? 0 : 8) : 8);
   const defOT = existing?.otHrs !== undefined ? existing.otHrs : 0;
 
+  // Preview the edited shift in place of any saved hours on this date.
+  const needsFirstShift = holDay && isHolAuto() && existing?.holCreditOverride === undefined
+    && !hasWorkedBy({...getLogs(), [date]: {}}, date);
+  function creditForHours(reg, ot){
+    if(needsFirstShift && ms.shift !== 'double' && !reg && !ot) return false;
+    return ms.holCredit;
+  }
+
   // ── Helpers ────────────────────────────────────────────────────────────────
   function getReg(){ const el=document.getElementById('m-reg'); return el ? parseFloat(el.value)||0 : 0; }
   function getOT(){  const el=document.getElementById('m-ot');  return el ? parseFloat(el.value)||0 : 0; }
@@ -51,11 +61,21 @@ export function buildModal(ctx){
   // the disclosure stays open across refreshes and the net value can animate.
   let _lastNet=null;
   function refreshPreview(){
+    const planning=isPlan();
+    document.getElementById('m-plan-label').hidden=!planning;
+    document.getElementById('m-plan-hint').hidden=!planning;
+    document.getElementById('m-note').placeholder=t(planning?'planNote':'notePlaceholder');
+    document.getElementById('m-save').textContent=t(planning?'savePlan':'save');
     const wage=wageFor(date);
     document.getElementById('wm2-rate').textContent='₩'+wage.toLocaleString(numberLocale());
     const r = ms.shift==='double' ? 0 : getReg();
     const o = getOT();
-    const c = calcWage(date,r,o,wage,ms.shift,ms.holCredit);
+    const credit = creditForHours(r,o);
+    const c = calcWage(date,r,o,wage,ms.shift,credit);
+    const info = document.getElementById('m-hol-info');
+    if(info) info.hidden = planning || (needsFirstShift && !credit);
+    const sundayInfo=document.getElementById('m-sun-info');
+    if(sundayInfo) sundayInfo.hidden=planning;
     const tax=c.gross-c.net;
     const netEl=document.getElementById('wm2-net');
     if(netEl){
@@ -156,7 +176,7 @@ export function buildModal(ctx){
   let bodyHTML='';
   if(sun){
     const autoSunQual=allWeekdaysLogged(date);
-    bodyHTML=`<div class="info-box">${autoSunQual?t('sunAuto'):t('sunNotYet')} ${t('sunWorkedInfo')}</div>
+    bodyHTML=`<div class="info-box" id="m-sun-info">${autoSunQual?t('sunAuto'):t('sunNotYet')} ${t('sunWorkedInfo')}</div>
     ${buildRegOtRows(ms.shift)}
     ${previewHTMLShell}`;
   }else if(holDay){
@@ -205,7 +225,7 @@ export function buildModal(ctx){
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2.5"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg>
       </div>
       <div class="wm-header-text">
-        <div class="wm2-eyebrow">${dn[dw]} · ${dObj.getFullYear()}</div>
+        <div class="wm2-eyebrow"><span id="m-plan-label">${t('planShift')} · </span>${dn[dw]} · ${dObj.getFullYear()}</div>
         <h3 class="wm2-title">${monthDay(mn[dObj.getMonth()], dObj.getDate())}</h3>
       </div>
       <button class="asm-close-btn wm-close" id="m-cancel-x" aria-label="${t('cancel')}">
@@ -216,6 +236,7 @@ export function buildModal(ctx){
     <div class="wm-scroll">
     <div class="wm2-badges">${badges}</div>
     ${shiftToggleHTML}
+    <div class="info-box" id="m-plan-hint">${t('planHint')}</div>
     ${bodyHTML}
     ${noteHTML}
     </div>
@@ -357,7 +378,7 @@ export function buildModal(ctx){
     const sh=ms.shift;
     const r=sh==='double'?0:getReg();
     const o=getOT();
-    const c=calcWage(date,r,o,wageFor(date),sh,ms.holCredit);
+    const c=calcWage(date,r,o,wageFor(date),sh,creditForHours(r,o));
     const logs=getLogs();
     const override=sh!==weekShift?sh:undefined;
     const creditOverride=(holDay && ms.holCredit!==undefined && ms.holCredit!==isHolAuto())
@@ -369,7 +390,7 @@ export function buildModal(ctx){
     // to a regular day/night shift tint. Keep it auto-credited instead — and clear
     // any pre-existing entry so it reverts cleanly to the auto-credit state.
     // Exception: if the user typed a note, keep a minimal entry so the note isn't lost.
-    if(holDay && isHolAuto() && sh !== 'double' && r===0 && o===0 && creditOverride===undefined && !noteVal){
+    if(!isPlan() && holDay && isHolAuto() && sh !== 'double' && r===0 && o===0 && creditOverride===undefined && !noteVal){
       if(logs[date]!==undefined){ delete logs[date]; saveLogs(logs); }
       closeModal(true);
       return;

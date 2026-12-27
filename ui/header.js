@@ -30,12 +30,13 @@ import { signInWithGoogle, signOutUser, scheduleSync, getSyncStatus } from '../f
 import { TR, LANGUAGE_OPTIONS } from '../translations.js';
 import { mkds } from '../core/dates.js';
 import { isZeroDay } from '../domain/log-entries.js';
+import { entryPayIn } from '../domain/earnings.js';
 import { SYNC_ICONS, ICON_SUN, ICON_MOON, ICON_GLOBE, ICON_GOOGLE, ICON_OFFLINE, flagImg } from './icons.js';
 
 // Bound ONCE at boot via initHeader(ctx):
-let S, t, render, sv, switchTab, currentUser,
+let S, t, render, sv, switchTab, currentUser, env,
     getLogs, autoGross, autoEff, applyTax, getActiveDeductionPct, getDeductionNoun;
-export function initHeader(ctx){ ({ S, t, render, sv, switchTab, currentUser,
+export function initHeader(ctx){ ({ S, t, render, sv, switchTab, currentUser, env,
     getLogs, autoGross, autoEff, applyTax, getActiveDeductionPct, getDeductionNoun } = ctx); }
 
 // ── Header helpers: greeting + relative sync time ─────────────────────────────
@@ -132,13 +133,24 @@ export function buildStats(){
   const daysInM=new Date(S.calY,S.calM+1,0).getDate();
   const totalDays=daysInM;
   let days=0,hrs=0,gross=0;
+  const cutoff=env.todayStr();
+  let plannedGross=0, planCount=0;
   const logs=getLogs();
   for(let d=1;d<=daysInM;d++){
     const ds=mkds(S.calY,S.calM,d);
+    if(ds>cutoff){
+      if(logs[ds]){
+        plannedGross+=entryPayIn(env,ds,logs).gross;
+        planCount++;
+      }
+      continue;
+    }
     const g=autoGross(ds,logs),e=autoEff(ds,logs);
     if(g>0||(logs[ds]&&isZeroDay(logs[ds]))){days++;gross+=g;hrs+=e;}
   }
-  const net=applyTax(gross);
+  // Deduct once on the monthly total so a plan becoming a log at
+  // midnight cannot change the headline through rounding alone.
+  const net=applyTax(gross+plannedGross);
   const target=S.targetHrs||250;
   const hrsProgress=Math.min(100,Math.round((hrs/target)*100));
   const daysProgress=Math.min(100,Math.round((days/totalDays)*100));
@@ -153,7 +165,7 @@ export function buildStats(){
   }
   const delta=net-prevNet;
   const prevMn=t('mn')[prevM];
-  const deltaHTML=prevNet>0
+  const deltaHTML=prevNet>0 && mkds(S.calY,S.calM,1)<=cutoff
     ?`<div class="stat-pay-delta${delta<0?' stat-pay-delta--neg':''}">
         ${comparisonHTML(delta, '₩'+Math.abs(delta).toLocaleString(numberLocale()), t('deltaFrom', prevMn))}
       </div>`
@@ -169,6 +181,7 @@ export function buildStats(){
         <div class="stat-pay-label">${t('statEstPayLabel', getActiveDeductionPct(), getDeductionNoun())}</div>
         <div class="stat-pay-value" id="stat-pay-value" data-target="${net}">₩0</div>
         ${deltaHTML}
+        ${planCount? `<div class="stat-plans">${t('earnedSoFar')} <bdi>₩${applyTax(gross).toLocaleString(numberLocale())}</bdi></div>` : ''}
       </div>
       <div class="stat-pay-ring" role="progressbar" aria-label="${t('targetHours')}" aria-valuenow="${hrsProgress}">
         <svg viewBox="0 0 ${RING_C*2} ${RING_C*2}" width="124" height="124">

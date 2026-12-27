@@ -23,19 +23,28 @@
 
 import { pad, mkds, pd, isSat, isSun } from '../core/dates.js';
 import { isZeroDay } from './log-entries.js';
-import { liveGrossIn, autoEffIn, baseEffForIn, bucketKeysIn, bucketForIn, bucketDeterministicEffIn } from './earnings.js';
+import { entryPayIn, liveGrossIn, autoEffIn, baseEffForIn, bucketKeysIn, bucketForIn, bucketDeterministicEffIn } from './earnings.js';
 
 export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
   // Bind the app.js names the moved bodies close over, so they stay verbatim.
   const applyTax = env.applyTax, wageFor = env.wageFor, shiftFor = env.shiftFor;
   const autoGross = (ds, logsArg) => liveGrossIn(env, ds, logsArg);
   const autoEff = (ds, logsArg) => autoEffIn(env, ds, logsArg);
-  const baseEffFor = (ds, sh) => baseEffForIn(env, ds, sh);
   const bucketKeys = () => bucketKeysIn(env.getProfile());
   const bucketFor = ds => bucketForIn(env, ds);
   const bucketDeterministicEff = bucket => bucketDeterministicEffIn(env, bucket);
 
   const logs = env.getLogs();
+
+  // Apply the same base-pay ceiling to worked and planned shifts. Explicit
+  // overtime stays separate even when the regular shift was short.
+  function baseGrossFor(ds,eff,entry){
+    const shift=logs[ds]?.shiftOverride || shiftFor(ds);
+    const ceiling=baseEffForIn(env,ds,shift);
+    const ot=entry?.segments.find(segment=>segment.kind==='ot')?.eff ?? 0;
+    return Math.round(Math.min(Math.max(0,eff-ot),ceiling)*wageFor(ds));
+  }
+  let scheduledBaseGross=0;
 
   // ── Per-month aggregation ──────────────────────────────────────────────────
   // Mirrors buildStats() exactly: iterate every calendar day up to today,
@@ -48,7 +57,7 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
   // Derive the range of months to scan from the log keys (plus current month).
   const now=nowDate,curY=now.getFullYear(),curMo=now.getMonth();
   const curYM=`${curY}-${pad(curMo+1)}`;
-  const logMonths=new Set(Object.keys(logs).map(ds=>ds.slice(0,7)));
+  const logMonths=new Set(Object.keys(logs).filter(ds=>ds<=todayStr).map(ds=>ds.slice(0,7)));
   logMonths.add(curYM);
 
   logMonths.forEach(ym=>{
@@ -58,9 +67,10 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
     for(let d=1;d<=daysInMo;d++){
       const ds=mkds(y,mo,d);
       if(ds>todayStr) break;
-      const g=autoGross(ds,logs);  // liveGross: always recomputed from hours × wageFor(ds)
-      const e=autoEff(ds,logs);
       const isLogged=!!logs[ds];
+      const entry=isLogged ? entryPayIn(env,ds,logs) : null;
+      const g=entry?.gross ?? autoGross(ds,logs);
+      const e=entry?.eff ?? autoEff(ds,logs);
       const zeroDay=isLogged&&isZeroDay(logs[ds]);
       if(g>0||zeroDay){
         ensureMonth(ym);
@@ -68,10 +78,9 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
         const net=applyTax(g);
         m.net+=net; m.gross+=g; m.days++; m.hrs+=e;
         // Overtime = earnings beyond the plain base for that day type
-        const l=logs[ds];
-        const sh=(l&&l.shiftOverride)||shiftFor(ds);
-        const baseEff=baseEffFor(ds, sh); // engine probe of the active profile
-        const basePay=applyTax(Math.round(Math.min(e,baseEff)*wageFor(ds)));
+        const baseGross=baseGrossFor(ds,e,entry);
+        if(ym===curYM) scheduledBaseGross+=baseGross;
+        const basePay=applyTax(baseGross);
         m.overtimeNet+=Math.max(0,net-basePay);
         if(!m.topDay||net>m.topDay.net) m.topDay={ds,net,hrs:e};
       }
@@ -82,7 +91,6 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
 
   const months=Object.keys(monthData).sort();
   const curData=monthData[curYM]||{net:0,gross:0,days:0,hrs:0,overtimeNet:0,topDay:null};
-  const curBaseNet=Math.max(0,curData.net-curData.overtimeNet);
 
   // ── Pattern-based projection (v2) ──────────────────────────────────────────
   // Days are classified into SIX buckets so shift type (day/night) and
@@ -136,7 +144,7 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
       const g=autoGross(ds,logs);
       // Exclude double-shift days from the average — they're outliers that would
       // inflate projections. They still count toward actual earned totals via curData.
-      if(g>0 && logs[ds]?.shiftOverride!=='double') bucket[cls].push({net:applyTax(g), ds});
+      if(g>0 && logs[ds]?.shiftOverride!=='double') bucket[cls].push({net:applyTax(g), eff:autoEff(ds,logs), ds});
     }
     // Sort oldest→newest within each bucket so decay weighting is time-ordered
     BUCKET_KEYS.forEach(k=>bucket[k].sort((a,b)=>a.ds.localeCompare(b.ds)));
@@ -187,16 +195,20 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
   // the pooled current+previous entries used for this bucket, giving an honest
   // range for the projection rather than a single false-precision number.
   function blendAvg(bucket, refDateStr){
+    // Carry the work pattern across a raise, not the old hourly rate.
+    const rate=wageFor(refDateStr);
+    const repriced=entries=>entries.map(e=>({...e,net:applyTax(Math.round(e.eff*rate))}));
     const confidence=confidenceFor(bucket);
-    const curList=curEntries[bucket];
+    const curList=repriced(curEntries[bucket]);
     const curAvg=decayWeightedAvg(curList, refDateStr);
     let avg, pooled;
     if(confidence===1 || curList.length>0){
       const prevEntries=confidence<1 ? getPrevMonthEntries(bucket) : null;
       if(prevEntries){
-        const prevAvg=decayWeightedAvg(prevEntries[bucket], refDateStr);
+        const previous=repriced(prevEntries[bucket]);
+        const prevAvg=decayWeightedAvg(previous, refDateStr);
         avg=curAvg*confidence + prevAvg*(1-confidence);
-        pooled=curList.concat(prevEntries[bucket]);
+        pooled=curList.concat(previous);
       }else{
         avg=curAvg; // no previous data to blend with — use current as-is
         pooled=curList;
@@ -204,8 +216,8 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
     }else{
       // No current-month data at all for this bucket
       const prevEntries=getPrevMonthEntries(bucket);
-      avg=prevEntries ? decayWeightedAvg(prevEntries[bucket], refDateStr) : 0;
-      pooled=prevEntries ? prevEntries[bucket] : [];
+      pooled=prevEntries ? repriced(prevEntries[bucket]) : [];
+      avg=decayWeightedAvg(pooled,refDateStr);
     }
     if(avg<=0){
       const det=deterministicEstimate(bucket, refDateStr);
@@ -216,26 +228,34 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
     return {avg, low:Math.min(...nets), high:Math.max(...nets)};
   }
 
-  // Count remaining days of each type after today (future logs already counted in curData),
-  // and accumulate the projection using a PER-DAY average anchored to that day's date
-  // (so wage changes mid-projection and decay weighting both resolve correctly).
-  // Also accumulate low/high bounds for a confidence range display.
+  // Plans replace the estimate in all three scenarios, including a zero-pay
+  // day off. Unplanned dates still use historical averages.
   let remainder=0, remainderLow=0, remainderHigh=0;
+  let scheduledGross=curData.gross;
   for(let d=1;d<=daysInCur;d++){
     const ds=mkds(curY,curMo,d);
     if(ds<=todayStr) continue;      // past/today already in curData.net
-    if(logs[ds]) continue;          // manually logged future day already in curData.net
+    if(logs[ds]){
+      const plan=entryPayIn(env,ds,logs);
+      scheduledGross+=plan.gross;
+      scheduledBaseGross+=baseGrossFor(ds,plan.eff,plan);
+      continue;
+    }
     const cls=bucketFor(ds);
     const {avg,low,high}=blendAvg(cls, ds);
     remainder+=avg; remainderLow+=low; remainderHigh+=high;
   }
 
-  // Projected = actual earned so far + sum of per-day estimates for remaining days.
+  // Match the calendar's monthly deduction rounding. Only the forecast
+  // includes estimated earnings for days without a saved shift.
+  const scheduledNet=applyTax(scheduledGross);
+  const scheduledBaseNet=applyTax(scheduledBaseGross);
+  const scheduledOvertimeNet=scheduledNet-scheduledBaseNet;
   // projectionLow/High give an honest range using the min/max historically observed
   // net value per bucket, rather than presenting a single number with false precision.
-  const projection=Math.round(curData.net + remainder);
-  const projectionLow=Math.round(curData.net + remainderLow);
-  const projectionHigh=Math.round(curData.net + remainderHigh);
+  const projection=Math.round(scheduledNet + remainder);
+  const projectionLow=Math.round(scheduledNet + remainderLow);
+  const projectionHigh=Math.round(scheduledNet + remainderHigh);
 
 
   // Best month (exclude current for the "past best" card)
@@ -255,6 +275,9 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
   // All months are stored; the view's renderTrendChart() slices based on
   // S.chartRange ('3m' | '6m' | '1y').
   const chartMonths=months.slice();
+  if(!monthData[curYM] && Object.keys(logs).some(ds=>ds>todayStr && ds.startsWith(curYM+'-'))){
+    chartMonths.push(curYM);
+  }
   const chartValues=chartMonths.map(ym=>ym===curYM?projection:monthData[ym].net);
 
   // Best Single Day across ALL logged days (not just current month)
@@ -328,7 +351,7 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
   }
 
   return {
-    monthData, months, curYM, curData, curBaseNet, daysInCur,
+    monthData, months, curYM, curData, scheduledBaseNet, scheduledOvertimeNet, daysInCur,
     buckets: curEntries,
     projection, projectionLow, projectionHigh,
     bestMonthYM, pastBestYM, soleBestMonth, allTimeTopDay,

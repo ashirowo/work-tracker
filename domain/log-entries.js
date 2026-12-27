@@ -22,3 +22,15 @@ export function entryHours(l){
 // entries are never zero-days (their regHrs is undefined) — identical to the
 // inline checks this replaces.
 export function isZeroDay(l){ return l.regHrs===0 && l.otHrs===0; }
+
+// Double shifts store zero regular hours. Days off, notes and preserved
+// holiday credits alone don't establish a work start date.
+export function hasWorkedBy(logs, ds){
+  for(const date of Object.keys(logs)){
+    if(date > ds) continue;
+    const log = logs[date];
+    const {reg, ot} = entryHours(log);
+    if(reg > 0 || ot > 0 || log.shiftOverride === 'double') return true;
+  }
+  return false;
+}

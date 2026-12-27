@@ -18,9 +18,9 @@ import { TR, LANG_LOCALE, applyLanguage } from './translations.js';
 import { calcWage as calcWageCore } from './calc.js';
 import { DEFAULT_PROFILE, isUsableProfile } from './profile.js';
 import { pad, mkds, pd, dowOf, isSun, isSat, getMonday } from './core/dates.js';
-import { entryHours } from './domain/log-entries.js';
+import { entryHours, hasWorkedBy } from './domain/log-entries.js';
 import { shiftForIn, allAnchorsSame } from './domain/shift-pattern.js';
-import { liveGrossIn, autoEffIn } from './domain/earnings.js';
+import { calcWageIn, liveGrossIn, autoEffIn } from './domain/earnings.js';
 import { govCacheSnapshot, translateHolidayName } from './data/holidays.js';
 import { normalizeWages, wageForIn } from './domain/wage-history.js';
 import { DEFAULT_INSURANCE, careRateOfGross, insuranceRatePct, applyDeductionRate } from './domain/deductions.js';
@@ -54,7 +54,7 @@ function getLogs() { return ld('wt4_logs', {}); }
 function getShifts() { return ld('wt4_shifts', {}); }
 // Read-only view of the wage timeline: same normalization app.js applies, but
 // never persisted from here (the app path has always migrated before export runs).
-function getWages() { return normalizeWages(ld('wt4_wages', null), ld('wt4_wage', null), 10320).wages; }
+function getWages() { return normalizeWages(ld('wt4_wages', null), ld('wt4_wage', null)).wages; }
 // The report-side holiday map: gov cache + Labour Day, from data/holidays.js
 // (Phase 5) — the same snapshot logic app.js's holiday service builds from.
 function getHolidays() { return govCacheSnapshot(); }
@@ -93,7 +93,7 @@ function dedLabel(lang, pct) {
 
 // Wage timeline + shift inference are the domain modules' algorithms
 // (Phase 3) — the exact functions app.js runs, bound to this module's reads.
-function wageFor(dateStr) { return wageForIn(getWages(), dateStr, 10320); }
+function wageFor(dateStr) { return wageForIn(getWages(), dateStr); }
 
 function shiftFor(s) { return shiftForIn(getShifts(), s); }
 
@@ -136,7 +136,7 @@ export function monthsWithData() {
   });
 
   // Auto-credited holidays also produce data for a month — but never before
-  // the user's own first logged day. getHolidays() generates entries for a
+  // the user's first worked shift. getHolidays() generates entries for a
   // fixed window (curYear-3 .. curYear+2) regardless of when someone actually
   // started tracking, so without this bound a brand-new user would still see
   // export ranges stretching back to whichever years happen to have a
@@ -144,7 +144,7 @@ export function monthsWithData() {
   if (earliestLogDate && isHolAuto()) {
     const hols = getHolidays();
     Object.keys(hols).forEach(ds => {
-      if (ds >= earliestLogDate && ds <= today) set.add(ds.slice(0, 7));
+      if (ds <= today && !isSat(ds) && hasWorkedBy(logs, ds)) set.add(ds.slice(0, 7));
     });
   }
 
@@ -208,7 +208,7 @@ export function buildRows(fromYM, toYM, lang = getLang()) {
       if (log) {
         const eh = entryHours(log);
         regHrs = eh.reg; otHrs = eh.ot;
-        const c = calcWage(ds, regHrs, otHrs, wage, log.shiftOverride, log.holCreditOverride, holidays);
+        const c = calcWageIn(env, ds, regHrs, otHrs, wage, log.shiftOverride, log.holCreditOverride, logs);
         gross = c.gross; net = c.net; eff = c.eff;
       } else if (isHol && !isSat(ds) && holCredit && startedBy(ds)) {
         // Saturday holidays are excluded — they follow the 50% Saturday pay

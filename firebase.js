@@ -1,7 +1,8 @@
 import { auth, firebaseApp } from './core/firebase-auth.js';
 import { accountStorage, selectAccount, storageFor, finishGuestTransfer } from './core/account-storage.js';
 import { applyEdits, equalData } from './core/sync-data.js';
-import { normalizeWages } from './domain/wage-history.js';
+import { normalizeWages, schedule2027 } from './domain/wage-history.js';
+import { mkds } from './core/dates.js';
 import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
                                                       from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getFirestore, doc, getDoc, runTransaction, setDoc, deleteDoc, serverTimestamp,
@@ -20,6 +21,7 @@ const SYNC_KEYS = {
   logs:     'wt4_logs',
   shifts:   'wt4_shifts',
   wages:    'wt4_wages',
+  wage2027Handled: 'wt4_mig_wage_2027',
   lang:     'wt4_lang',
   theme:    'wt4_theme',
   holAuto:  'wt4_hol_auto',
@@ -39,7 +41,7 @@ function readSnapshot() {
   }
   if (!snapshot.wages && accountStorage.getItem('wt4_wage') !== null) {
     const legacy = JSON.parse(accountStorage.getItem('wt4_wage'));
-    snapshot.wages = normalizeWages(null, legacy, 10320).wages;
+    snapshot.wages = normalizeWages(null, legacy).wages;
   }
   return snapshot;
 }
@@ -117,6 +119,15 @@ async function reconcile() {
     const data = snap.exists() ? snap.data() : {};
     const remote = cloudSnapshot(data);
     const merged = applyEdits(base, start, remote);
+    // Decide against the latest timeline inside the transaction. A stale
+    // device must never overwrite an increase scheduled on another device.
+    const now=new Date();
+    const scheduled=!merged.wage2027Handled && schedule2027(merged.wages,
+      mkds(now.getFullYear(),now.getMonth(),now.getDate()));
+    if(scheduled){
+      merged.wages=scheduled;
+      merged.wage2027Handled=true;
+    }
     if (!equalData(merged, remote)) {
       // Replace the maps atomically so removed dates stay removed.
       // Carry forward fields owned by other versions of the app.
@@ -124,7 +135,7 @@ async function reconcile() {
       for (const key of Object.keys(SYNC_KEYS)) delete document[key];
       tx.set(ref, { ...document, ...merged });
     }
-    return { merged, hadSetup: !!Object.keys(remote.shifts || {}).length };
+    return { merged, addedIncrease:!!scheduled, hadSetup: !!Object.keys(remote.shifts || {}).length };
   });
   if (!active()) return;
   const current = readSnapshot();
@@ -136,6 +147,7 @@ async function reconcile() {
     else accountStorage.removeItem(key);
   }
   accountStorage.setItem('wt4_sync_base', JSON.stringify(result.merged));
+  if(result.addedIncrease) accountStorage.setItem('wt4_wage_notice_2027','true');
   accountStorage.setItem('wt4_syncedAt', String(Date.now()));
   if (equalData(next, result.merged)) accountStorage.removeItem('wt4_sync_dirty');
   if (result.hadSetup && !accountStorage.getItem('wt4_onboarding') &&

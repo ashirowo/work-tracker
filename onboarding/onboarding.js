@@ -1,4 +1,5 @@
 import { accountStorage } from '../core/account-storage.js';
+import { minimumWageFor, onboardingWages } from '../domain/wage-history.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // onboarding/onboarding.js — the fullscreen first-run experience (Phase 7f).
 //
@@ -31,7 +32,7 @@ import { TR, LANGUAGE_OPTIONS as OB_LANGS, applyLanguage } from '../translations
 
 export function initOnboarding(ctx){
   const { S, render, ld, sv, today, prefetchHolidays, flagImg,
-          DEFAULT_WAGE, DEFAULT_TAX, currentUser, openImportModal } = ctx;
+          DEFAULT_TAX, currentUser, openImportModal } = ctx;
   // Phase 6.4: #join=CODE deep link (share links, Phase 6.3's shareLink()).
   // Captured before any routing decision and stripped from the URL so a
   // refresh doesn't re-trigger it; the code itself persists via OB state
@@ -122,6 +123,7 @@ export function initOnboarding(ctx){
         pattern: OB.pattern,
         currentShift: OB.currentShift,
         wage: OB.wage,
+        wageEdited: OB.wageEdited,
         taxRate: OB.taxRate,
         dedMode: OB.dedMode,
         holAuto: OB.holAuto,
@@ -149,13 +151,15 @@ export function initOnboarding(ctx){
   }
 
   const saved = loadOBState();
+  const wageEdited=saved?.wageEdited ?? (saved?.wage!=null && saved.wage!==minimumWageFor('2026-12-31'));
   const OB = {
     step:         saved?.step         ?? 1,
     lang:         saved?.lang         ?? (ld('wt4_lang',null) ?? detectLang()),
     pattern:      saved?.pattern      ?? null,
     rules:        saved?.rules        ?? WIZ_DEFAULT_RULES(),
     currentShift: saved?.currentShift ?? null,
-    wage:         saved?.wage         ?? DEFAULT_WAGE,
+    wageEdited,
+    wage:         wageEdited ? saved.wage : minimumWageFor(today()),
     taxRate:      saved?.taxRate      !== undefined ? saved.taxRate : DEFAULT_TAX,
     // Deduction mode: 'tax' (flat %) or 'insurance' (Korea's 4대 보험). Defaults
     // to 'tax' to match the app; individual insurance rates stay editable in Settings.
@@ -843,7 +847,7 @@ export function initOnboarding(ctx){
     if(wageIn){
       acceptArabicWageDigits(wageIn);
       wageIn.addEventListener('input',()=>{
-        if(wageIn.validity.valid){ OB.wage=Number(wageIn.value); saveOBState(); updatePreview(); }
+        if(wageIn.validity.valid){ OB.wageEdited=true; OB.wage=Number(wageIn.value); saveOBState(); updatePreview(); }
       });
     }
     // Deduction-mode switch: Tax ↔ 4 Insurances (mirrors Settings)
@@ -998,14 +1002,10 @@ export function initOnboarding(ctx){
     // in localStorage — don't overwrite shifts (would corrupt historical anchors)
     // or wages (would lose all but the latest entry).
     const cloudWasPulled = ld('wt4_cloud_pulled', false);
-    if (cloudWasPulled) {
-      // Returning user: shifts stay untouched. Only write wages if cloud had none.
-      const existingWages = ld('wt4_wages', null);
-      if (!existingWages || existingWages.length <= 1) sv('wt4_wages', [{date:'2026-01-01', amount:OB.wage}]);
-    } else {
-      // New user: write freshly computed shifts and the onboarding wage.
-      sv('wt4_shifts', sh);
-      sv('wt4_wages', [{date:'2026-01-01', amount:OB.wage}]);
+    if (!cloudWasPulled) sv('wt4_shifts', sh);
+    if (!cloudWasPulled || !ld('wt4_wages', null)?.length) {
+      sv('wt4_wages', onboardingWages(today(),OB.wageEdited ? OB.wage : minimumWageFor(today())));
+      sv('wt4_mig_wage_2027',true);
     }
 
     // 3b. Store the pay profile. An imported workplace code (Phase 6.4) wins
@@ -1092,11 +1092,7 @@ export function initOnboarding(ctx){
   }
 
   // ── Show onboarding ─────────────────────────────────────────────────────────
-  // Seed wt4_ob_state NOW (before render() is called) so that on any subsequent
-  // page load — even before the user has clicked anything — hasActiveSession is
-  // true and the backward-compat hasData check is skipped. Without this, render()
-  // calls getWages() which writes wt4_wages as a side-effect, making hasData=true
-  // on the next load and wrongly auto-completing onboarding.
+  // Mark the draft before rendering so a reload resumes first-run setup.
   saveOBState();
   // Render a minimal shell behind the overlay. Do NOT call prefetchHolidays() here —
   // that would fire 48 concurrent API requests (12 months × 4 years) immediately on

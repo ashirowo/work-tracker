@@ -67,8 +67,8 @@ function salaryCard(amount=null,count=0,hours=null){
 export function buildOverview(ctx){
   bind(ctx);
   const logs=getLogs(),todayStr=today();
-  const allEntries=Object.entries(logs);
-  if(!allEntries.length) return buildOverviewEmpty();
+  // A plan for a later month alone cannot populate this month's forecast.
+  if(!Object.keys(logs).some(ds=>ds.slice(0,7)<=todayStr.slice(0,7))) return buildOverviewEmpty();
 
   // ── Aggregation + projection math — domain/projections.js (Phase 8c) ──────
   // The per-month aggregation, six-bucket projection, best-month/top-day and
@@ -76,7 +76,7 @@ export function buildOverview(ctx){
   // the returned object. The S.chartRange clamp stays HERE — the compute layer
   // must not mutate S.
   const D=computeOverviewData(env,{nowDate:new Date(),todayStr,targetHrs:S.targetHrs});
-  const {monthData,months,curYM,curData,curBaseNet,projection,projectionLow,projectionHigh,
+  const {monthData,curYM,curData,scheduledBaseNet,scheduledOvertimeNet,projection,projectionLow,projectionHigh,
     bestMonthYM,soleBestMonth,allTimeTopDay,target,hrsWorked,hrsRemaining,hrsProgress,
     avgSalary,avgMonthlyHours,salaryMonthCount,bestMonthDeltaPct,runnerUpYM,bestMonthHrs,
     bestDayHrs,bestDayAbovePct}=D;
@@ -166,7 +166,7 @@ export function buildOverview(ctx){
   if(ovEnter) _ovEntranceDone=true;
   // Signature of everything the count-ups display — initOverviewMotion() uses
   // it to tell "same data re-rendered" (snap, no motion) from "data changed".
-  const ovSig=[curYM,projection,curData.net,curData.overtimeNet,curData.days,hrsWorked,hrsProgress,avgSalary,avgMonthlyHours,salaryMonthCount,
+  const ovSig=[curYM,projection,scheduledBaseNet,scheduledOvertimeNet,curData.days,hrsWorked,hrsProgress,avgSalary,avgMonthlyHours,salaryMonthCount,
     bestMonthYM?monthData[bestMonthYM].net:0,allTimeTopDay?allTimeTopDay.net:0,hrsRemaining.toFixed(1)].join('|');
 
   // Animated-number span: renders the FINAL formatted value (so no-JS, reduced
@@ -197,13 +197,13 @@ export function buildOverview(ctx){
         <div class="ov-proj-kpi-header">${t('ovEstTotal')} <span class="ov-proj-period">• ${fmtYM(curYM)}</span></div>
         <div class="ov-proj-value">${ovNum('proj',projection,{pre:'₩',delay:140})}</div>
         ${(()=>{
-          const prevIdx=months.indexOf(curYM)-1;
-          const prevNet=prevIdx>=0?monthData[months[prevIdx]].net:0;
+          const prevIdx=chartMonths.indexOf(curYM)-1;
+          const prevNet=prevIdx>=0?monthData[chartMonths[prevIdx]].net:0;
           if(!prevNet) return '';
           const pct=((projection-prevNet)/prevNet*100);
           const value=Math.abs(pct).toFixed(1);
           const cls=pct>=0?'ov-proj-delta--up':'ov-proj-delta--down';
-          const prevLabel=fmtYM(months[prevIdx]);
+          const prevLabel=fmtYM(chartMonths[prevIdx]);
           return`<div class="ov-proj-delta ${cls}">${comparisonHTML(Number(value)?pct:0,value+'%',t('deltaFrom',prevLabel))}</div>`;
         })()}
         ${projectionHigh>projectionLow?`<div class="ov-proj-range">${t('ovEstRange',projectionLow,projectionHigh)}</div>`:''}
@@ -212,14 +212,14 @@ export function buildOverview(ctx){
             <div class="ov-proj-stat-icon ov-proj-stat-icon--base"><i class="fa-solid fa-shield-halved"></i></div>
             <div class="ov-proj-stat-body">
               <div class="ov-proj-stat-label">${t('ovBaseEarnings')}</div>
-              <div class="ov-proj-stat-val">${ovNum('base',curBaseNet,{pre:'₩',delay:300})}</div>
+              <div class="ov-proj-stat-val">${ovNum('base',scheduledBaseNet,{pre:'₩',delay:300})}</div>
             </div>
           </div>
           <div class="ov-proj-stat">
             <div class="ov-proj-stat-icon ov-proj-stat-icon--ot"><i class="fa-solid fa-gem"></i></div>
             <div class="ov-proj-stat-body">
               <div class="ov-proj-stat-label">${t('ovOvertimeDesc')}</div>
-              <div class="ov-proj-stat-val">${ovNum('ot',curData.overtimeNet,{pre:'₩',delay:370})}</div>
+              <div class="ov-proj-stat-val">${ovNum('ot',scheduledOvertimeNet,{pre:'₩',delay:370})}</div>
             </div>
           </div>
         </div>

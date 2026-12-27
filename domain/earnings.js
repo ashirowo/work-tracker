@@ -10,10 +10,7 @@
 // byte-identically (wageFor re-reads storage per call; the golden oracle
 // re-pins today()).
 //
-// Bodies are verbatim from app.js. Two quirks preserved on purpose:
-//  • autoEffIn's holiday branch refetches env.getLogs()[ds] (ignoring a
-//    passed logsArg) exactly as the original did;
-//  • the 8h auto-credit for UNLOGGED holidays/Sundays is hardcoded — a known,
+// The 8h auto-credit for UNLOGGED holidays/Sundays is hardcoded — a known,
 //    documented display-layer limitation (see profile.js: engine credits are
 //    profile-driven; this display gate is not yet). Making it profile-driven
 //    is a product decision — do not slip it into a refactor.
@@ -21,11 +18,16 @@
 
 import { calcWage as calcWageCore, calcDay as calcDayCore, classifyDay as classifyDayCore } from '../calc.js';
 import { pd, mkds, getMonday, isSun, isSat } from '../core/dates.js';
-import { entryHours } from './log-entries.js';
+import { entryHours, hasWorkedBy } from './log-entries.js';
 
 // The calc.js engine call with the env packaged into its ctx (the adapter
 // formerly in app.js).
-export function calcWageIn(env, dateStr, regHrs, otHrs, wage, shiftOverride, holCreditOverride){
+export function calcWageIn(env, dateStr, regHrs, otHrs, wage, shiftOverride, holCreditOverride, logs){
+  // A worked holiday can itself be the first shift. A note alone cannot.
+  if(holCreditOverride === undefined && env.isHol(dateStr) && !regHrs && !otHrs
+      && shiftOverride !== 'double' && !hasWorkedBy(logs ?? env.getLogs(), dateStr)){
+    holCreditOverride = false;
+  }
   return calcWageCore(
     { tr: env.tr(), holAuto: env.isHolAuto(), isHol: env.isHol, shiftFor: env.shiftFor, applyTax: env.applyTax, profile: env.getProfile() },
     dateStr, regHrs, otHrs, wage, shiftOverride, holCreditOverride
@@ -40,50 +42,46 @@ export function allWeekdaysLoggedIn(env, s){
     const d = pd(ws);
     d.setDate(d.getDate() + i);
     const ds = mkds(d.getFullYear(), d.getMonth(), d.getDate());
-    if(!logs[ds] && !env.isHol(ds)){
+    if((ds > env.todayStr() || !logs[ds]) && !env.isHol(ds)){
       return false;
     }
   }
   return true;
 }
 
+// Reprice a saved entry using the wage and shift for its date. Forecasts
+// may call this for a plan, while earned totals stop at local today.
+export function entryPayIn(env, ds, logs){
+  const l = logs[ds];
+  const { reg, ot } = entryHours(l);
+  return calcWageIn(env, ds, reg, ot, env.wageFor(ds), l.shiftOverride, l.holCreditOverride, logs);
+}
+
 // Gross for a date: logged days recompute from stored hours × current wage;
 // unlogged holidays/Sundays may auto-credit 8h; everything else is 0.
 export function liveGrossIn(env, ds, logsArg){
+  if(ds > env.todayStr()) return 0;
   const logs = logsArg !== undefined ? logsArg : env.getLogs();
+  if(logs[ds]) return entryPayIn(env, ds, logs).gross;
   const w = env.wageFor(ds);
-  if(logs[ds]){
-    const l = logs[ds];
-    const { reg, ot } = entryHours(l);
-    return calcWageIn(env, ds, reg, ot, w, l.shiftOverride, l.holCreditOverride).gross;
-  }
-  const todayStr = env.todayStr();
   // Holiday auto-credit is suppressed when the holiday falls on a Saturday —
   // Saturdays follow the separate 50% Saturday pay rule, not the 8h credit.
-  if(env.isHol(ds) && !isSat(ds) && ds <= todayStr){
-    const logEntry=logs[ds];
-    const credit = logEntry?.holCreditOverride !== undefined ? logEntry.holCreditOverride : env.isHolAuto();
-    if(credit && !logEntry) return Math.round(8 * w); // auto-credit, no manual log
+  if(env.isHol(ds) && !isSat(ds)){
+    if(env.isHolAuto() && hasWorkedBy(logs, ds)) return Math.round(8 * w);
   }
-  if(isSun(ds) && !env.isHol(ds) && ds <= todayStr && allWeekdaysLoggedIn(env, ds)) return Math.round(8 * w);
+  if(isSun(ds) && !env.isHol(ds) && allWeekdaysLoggedIn(env, ds)) return Math.round(8 * w);
   return 0;
 }
 
 // Effective hours for a date — same branch structure as liveGrossIn.
 export function autoEffIn(env, ds, logsArg){
+  if(ds > env.todayStr()) return 0;
   const logs = logsArg !== undefined ? logsArg : env.getLogs();
-  if(logs[ds]){
-    const l = logs[ds];
-    const { reg, ot } = entryHours(l);
-    return calcWageIn(env, ds, reg, ot, env.wageFor(ds), l.shiftOverride, l.holCreditOverride).eff;
+  if(logs[ds]) return entryPayIn(env, ds, logs).eff;
+  if(env.isHol(ds) && !isSat(ds)){
+    if(env.isHolAuto() && hasWorkedBy(logs, ds)) return 8;
   }
-  const todayStr = env.todayStr();
-  if(env.isHol(ds) && !isSat(ds) && ds <= todayStr){
-    const logEntry=env.getLogs()[ds];   // verbatim quirk: refetches, ignores logsArg
-    const credit = logEntry?.holCreditOverride !== undefined ? logEntry.holCreditOverride : env.isHolAuto();
-    if(credit && !logEntry) return 8;
-  }
-  if(isSun(ds) && !env.isHol(ds) && ds <= todayStr && allWeekdaysLoggedIn(env, ds)) return 8;
+  if(isSun(ds) && !env.isHol(ds) && allWeekdaysLoggedIn(env, ds)) return 8;
   return 0;
 }
 

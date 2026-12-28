@@ -1,3 +1,4 @@
+import { salaryGoal, salaryHours, hoursAtSalaryTarget } from '../domain/salary-target.js';
 import { numberLocale, comparisonHTML } from './dom.js';
 import { accountStorage } from '../core/account-storage.js';
 // ─────────────────────────────────────────────────────────────────────────────
@@ -135,6 +136,7 @@ export function buildStats(){
   let days=0,hrs=0,gross=0;
   const cutoff=env.todayStr();
   let plannedGross=0, planCount=0;
+  const earnedDays=[];
   const logs=getLogs();
   for(let d=1;d<=daysInM;d++){
     const ds=mkds(S.calY,S.calM,d);
@@ -146,14 +148,26 @@ export function buildStats(){
       continue;
     }
     const g=autoGross(ds,logs),e=autoEff(ds,logs);
-    if(g>0||(logs[ds]&&isZeroDay(logs[ds]))){days++;gross+=g;hrs+=e;}
+    if(g>0||(logs[ds]&&isZeroDay(logs[ds]))){
+      days++;gross+=g;hrs+=e;
+      earnedDays.push({date:ds,gross:g,hours:e});
+    }
   }
   // Deduct once on the monthly total so a plan becoming a log at
   // midnight cannot change the headline through rounding alone.
   const net=applyTax(gross+plannedGross);
-  const target=S.targetHrs||250;
-  const hrsProgress=Math.min(100,Math.round((hrs/target)*100));
+  const {target,salaryRemaining,salaryProgress}=salaryGoal(applyTax(gross),S.targetSalary);
+  // Use the selected month's applicable wage, including scheduled wage changes.
+  const first=mkds(S.calY,S.calM,1), last=mkds(S.calY,S.calM,daysInM);
+  const rateDate=cutoff<first?first:cutoff>last?last:cutoff;
+  const totalHours=salaryRemaining===0
+    ? hoursAtSalaryTarget(earnedDays,target,applyTax,env.wageFor)
+    : salaryHours(hrs,salaryRemaining,applyTax(env.wageFor(rateDate))).totalHours;
+  const hoursSuffix='/ '+(totalHours===null?'—':totalHours.toLocaleString(numberLocale(),{maximumFractionDigits:1}));
   const daysProgress=Math.min(100,Math.round((days/totalDays)*100));
+
+  const daysBar=`<div class="stat-progress-bar"><div class="stat-progress-fill stat-progress-fill--blue stat-bar" data-target="${daysProgress}" style="width:0%"></div></div>`;
+  const hoursBar=`<div class="stat-progress-bar" role="progressbar" aria-label="${t('salaryTarget')}" aria-valuenow="${salaryProgress}"><div class="stat-progress-fill stat-progress-fill--purple stat-bar" data-target="${salaryProgress}" style="width:0%"></div></div>`;
 
   // Delta vs previous month
   let prevNet=0;
@@ -183,7 +197,7 @@ export function buildStats(){
         ${deltaHTML}
         ${planCount? `<div class="stat-plans">${t('earnedSoFar')} <bdi>₩${applyTax(gross).toLocaleString(numberLocale())}</bdi></div>` : ''}
       </div>
-      <div class="stat-pay-ring" role="progressbar" aria-label="${t('targetHours')}" aria-valuenow="${hrsProgress}">
+      <div class="stat-pay-ring" role="progressbar" aria-label="${t('salaryTarget')}" aria-valuenow="${salaryProgress}">
         <svg viewBox="0 0 ${RING_C*2} ${RING_C*2}" width="124" height="124">
           <defs>
             <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
@@ -193,11 +207,11 @@ export function buildStats(){
           </defs>
           <circle cx="${RING_C}" cy="${RING_C}" r="${RING_R}" fill="none" stroke="var(--ring-track)" stroke-width="${RING_STROKE}"/>
           <circle id="stat-pay-arc" cx="${RING_C}" cy="${RING_C}" r="${RING_R}" fill="none" stroke="url(#ring-grad)" stroke-width="${RING_STROKE}"
-            data-target="${hrsProgress}" data-circ="${circumference}"
+            data-target="${salaryProgress}" data-circ="${circumference}"
             stroke-dasharray="0 ${circumference}" stroke-dashoffset="${circumference/4}"
             stroke-linecap="round"/>
           <text id="stat-pay-pct" x="${RING_C}" y="${RING_C+1}" text-anchor="middle" dominant-baseline="middle"
-            data-target="${hrsProgress}"
+            data-target="${salaryProgress}"
             fill="var(--text)" font-size="19" font-weight="700" font-family="'Space Grotesk',Inter,system-ui,sans-serif">0%</text>
         </svg>
         <div class="stat-pay-ring-sub" dir="auto">${t('monthlyGoal')}</div>
@@ -211,16 +225,16 @@ export function buildStats(){
           <div class="stat-mini-value stat-count" data-target="${days}" data-dp="0">0</div>
           <div class="stat-mini-sub">/ ${totalDays}</div>
         </div>
-        <div class="stat-progress-bar"><div class="stat-progress-fill stat-progress-fill--blue stat-bar" data-target="${daysProgress}" style="width:0%"></div></div>
+        ${daysBar}
       </div>
       <div class="stat-mini-card">
         <div>
           <div class="stat-mini-top"><div class="stat-mini-icon stat-mini-icon--purple"><i class="fa-solid fa-clock"></i></div></div>
           <div class="stat-mini-label">${t('statHours').toUpperCase()}</div>
           <div class="stat-mini-value stat-count" data-target="${hrs.toFixed(1)}" data-dp="1">0.0</div>
-          <div class="stat-mini-sub">/ ${target}</div>
+          <div class="stat-mini-sub">${hoursSuffix}</div>
         </div>
-        <div class="stat-progress-bar"><div class="stat-progress-fill stat-progress-fill--purple stat-bar" data-target="${hrsProgress}" style="width:0%"></div></div>
+        ${hoursBar}
       </div>
     </div>
     <div class="stat-mini-compact">
@@ -229,6 +243,7 @@ export function buildStats(){
         <div class="smc-text">
           <div class="smc-value stat-count" data-target="${days}" data-dp="0">0</div>
           <div class="smc-sub">${t('statDays').toUpperCase()} / ${totalDays}</div>
+          ${daysBar}
         </div>
       </div>
       <div class="smc-divider"></div>
@@ -236,7 +251,8 @@ export function buildStats(){
         <div class="stat-mini-icon stat-mini-icon--purple"><i class="fa-solid fa-clock"></i></div>
         <div class="smc-text">
           <div class="smc-value stat-count" data-target="${hrs.toFixed(1)}" data-dp="1">0.0</div>
-          <div class="smc-sub">${t('statHours').toUpperCase()} / ${target}</div>
+          <div class="smc-sub">${t('statHours').toUpperCase()} <bdi dir="ltr">${hoursSuffix}</bdi></div>
+          ${hoursBar}
         </div>
       </div>
     </div>

@@ -45,6 +45,13 @@ export function wonTick(value, translate){
   return '₩'+value.toLocaleString('en-US',{maximumFractionDigits:10});
 }
 
+function remainingHoursLabel(hours){
+  if(hours===0)return t('targetReached');
+  if(hours===null)return t('ovRemainingHours')+' —';
+  const count=S.lang==='ar'?hours:t('ovHourCount',hours);
+  return '≈ '+t('ovRemainingCount',count);
+}
+
 function salaryCard(amount=null,count=0,hours=null){
   return `<div class="ov-stat4-card ov-stat4-card--purple">
     <div class="ov-stat4-header">
@@ -75,9 +82,9 @@ export function buildOverview(ctx){
   // stat-card derivations are computed by the domain layer; this view renders
   // the returned object. The S.chartRange clamp stays HERE — the compute layer
   // must not mutate S.
-  const D=computeOverviewData(env,{nowDate:new Date(),todayStr,targetHrs:S.targetHrs});
+  const D=computeOverviewData(env,{nowDate:new Date(),todayStr,targetSalary:S.targetSalary});
   const {monthData,curYM,curData,scheduledBaseNet,scheduledOvertimeNet,projection,projectionLow,projectionHigh,
-    bestMonthYM,soleBestMonth,allTimeTopDay,target,hrsWorked,hrsRemaining,hrsProgress,
+    bestMonthYM,soleBestMonth,allTimeTopDay,target,earned,hoursToTarget,hrsWorked,salaryRemaining,salaryProgress,
     avgSalary,avgMonthlyHours,salaryMonthCount,bestMonthDeltaPct,runnerUpYM,bestMonthHrs,
     bestDayHrs,bestDayAbovePct}=D;
   const chartMonths=D.chart.months, chartValues=D.chart.values;
@@ -166,8 +173,8 @@ export function buildOverview(ctx){
   if(ovEnter) _ovEntranceDone=true;
   // Signature of everything the count-ups display — initOverviewMotion() uses
   // it to tell "same data re-rendered" (snap, no motion) from "data changed".
-  const ovSig=[curYM,projection,scheduledBaseNet,scheduledOvertimeNet,curData.days,hrsWorked,hrsProgress,avgSalary,avgMonthlyHours,salaryMonthCount,
-    bestMonthYM?monthData[bestMonthYM].net:0,allTimeTopDay?allTimeTopDay.net:0,hrsRemaining.toFixed(1)].join('|');
+  const ovSig=[curYM,projection,scheduledBaseNet,scheduledOvertimeNet,curData.days,hrsWorked,hoursToTarget,target,salaryProgress,avgSalary,avgMonthlyHours,salaryMonthCount,
+    bestMonthYM?monthData[bestMonthYM].net:0,allTimeTopDay?allTimeTopDay.net:0,salaryRemaining.toFixed(1)].join('|');
 
   // Animated-number span: renders the FINAL formatted value (so no-JS, reduced
   // motion, and prerender all read correctly) and stamps the numeric target +
@@ -240,28 +247,25 @@ export function buildOverview(ctx){
     <!-- 4 stat cards -->
     <div class="ov-stat4-row">
 
-      <!-- Hours Worked (This Month) -->
+      <!-- Salary Target (This Month) -->
       <div class="ov-stat4-card ov-stat4-card--blue">
         <div class="ov-stat4-header">
-          <div class="ov-stat4-icon ov-stat4-icon--blue"><i class="fa-solid fa-clock"></i></div>
+          <div class="ov-stat4-icon ov-stat4-icon--blue"><i class="fa-solid fa-bullseye"></i></div>
           <div class="ov-stat4-header-text">
-            <span class="ov-stat4-label">${t('hoursWorked')}</span>
+            <span class="ov-stat4-label">${t('salaryTarget')}</span>
             <span class="ov-stat4-header-sub">${fmtYM(curYM)}</span>
           </div>
         </div>
-        <div class="ov-stat4-hrs-row">
-          <span class="ov-stat4-hrs-val">${ovNum('hrs',hrsWorked,{dp:hrsWorked%1?1:0,delay:260})}</span>
-          <span class="ov-stat4-hrs-target">/ ${target}</span>
-        </div>
+        <div class="ov-stat4-val ov-stat4-val--blue">₩${target.toLocaleString(numberLocale())}</div>
         <div class="ov-stat4-bar-wrap">
           <div class="ov-stat4-bar-track">
-            <div class="ov-stat4-bar-fill ov-stat4-bar-fill--blue" data-ov-bar="hrs" data-t="${hrsProgress}" data-delay="320" style="width:${hrsProgress}%"></div>
+            <div class="ov-stat4-bar-fill ov-stat4-bar-fill--blue" data-ov-bar="salary" data-t="${salaryProgress}" data-delay="320" style="width:${salaryProgress}%"></div>
           </div>
-          <span class="ov-stat4-bar-pct">${ovNum('pct',hrsProgress,{suf:'%',delay:320})}</span>
+          <span class="ov-stat4-bar-pct">${ovNum('pct',salaryProgress,{suf:'%',delay:320})}</span>
         </div>
+        <div class="ov-stat4-secondary ov-stat4-secondary--accent">${remainingHoursLabel(hoursToTarget)}</div>
         <div class="ov-stat4-foot">
           <span class="ov-stat4-badge ov-hours-days"><i class="fa-solid fa-calendar-days"></i> ${t('dayCount', curData.days)}</span>
-          ${hrsRemaining>0?`<div class="ov-stat4-secondary ov-stat4-secondary--accent">${t('ovRemainingCount',fmtHrs(hrsRemaining))}</div>`:''}
         </div>
       </div>
 
@@ -329,16 +333,16 @@ export function buildOverview(ctx){
             <span class="ov-breakdown-stat-val">${ovNum('fhrs',hrsWorked,{dp:hrsWorked%1?1:0,delay:640})}</span>
           </div>
           <div class="ov-breakdown-stat">
-            <span class="ov-breakdown-stat-label">${t('targetHours')}</span>
-            <span class="ov-breakdown-stat-val">${target}</span>
+            <span class="ov-breakdown-stat-label">${t('earnedSoFar')}</span>
+            <span class="ov-breakdown-stat-val">₩${earned.toLocaleString(numberLocale())}</span>
           </div>
           <div class="ov-breakdown-stat">
             <span class="ov-breakdown-stat-label">${t('daysWorkedLabel')}</span>
             <span class="ov-breakdown-stat-val">${curData.days}</span>
           </div>
           <div class="ov-breakdown-stat">
-            <span class="ov-breakdown-stat-label">${t('ovRemainingHours')}</span>
-            <span class="ov-breakdown-stat-val ov-breakdown-stat-val--blue">${ovNum('frem',hrsRemaining,{dp:hrsRemaining%1?1:0,delay:700})}</span>
+            <span class="ov-breakdown-stat-label">${t('salaryRemaining')}</span>
+            <span class="ov-breakdown-stat-val ov-breakdown-stat-val--blue">${ovNum('frem',salaryRemaining,{pre:'₩',delay:700})}</span>
           </div>
         </div>
       </div>
@@ -473,26 +477,23 @@ function buildOverviewEmpty(){
         <!-- 4 stat cards — identical to the live Overview -->
         <div class="ov-stat4-row">
 
-          <!-- Hours Worked -->
+          <!-- Salary Target -->
           <div class="ov-stat4-card ov-stat4-card--blue">
             <div class="ov-stat4-header">
-              <div class="ov-stat4-icon ov-stat4-icon--blue"><i class="fa-solid fa-clock"></i></div>
+              <div class="ov-stat4-icon ov-stat4-icon--blue"><i class="fa-solid fa-bullseye"></i></div>
               <div class="ov-stat4-header-text">
-                <span class="ov-stat4-label">${t('hoursWorked')}</span>
+                <span class="ov-stat4-label">${t('salaryTarget')}</span>
                 <span class="ov-stat4-header-sub">${sampleMonth}</span>
               </div>
             </div>
-            <div class="ov-stat4-hrs-row">
-              <span class="ov-stat4-hrs-val">${sk('76px','20px')}</span>
-              <span class="ov-stat4-hrs-target">/ 250</span>
-            </div>
+            <div class="ov-stat4-val ov-stat4-val--blue">${sk('104px','22px')}</div>
             <div class="ov-stat4-bar-wrap">
               <div class="ov-stat4-bar-track"><div class="ov-stat4-bar-fill ov-stat4-bar-fill--blue" style="width:57%"></div></div>
               <span class="ov-stat4-bar-pct">57%</span>
             </div>
+            <div class="ov-stat4-secondary ov-stat4-secondary--accent">${remainingHoursLabel(108)}</div>
             <div class="ov-stat4-foot">
               <span class="ov-stat4-badge ov-hours-days"><i class="fa-solid fa-calendar-days"></i> ${t('dayCount',18)}</span>
-              <div class="ov-stat4-secondary ov-stat4-secondary--accent">${t('ovRemainingCount',108)}</div>
             </div>
           </div>
 
@@ -550,15 +551,15 @@ function buildOverviewEmpty(){
                 <span class="ov-breakdown-stat-val">${sk('56px','16px')}</span>
               </div>
               <div class="ov-breakdown-stat">
-                <span class="ov-breakdown-stat-label">${t('targetHours')}</span>
-                <span class="ov-breakdown-stat-val">250</span>
+                <span class="ov-breakdown-stat-label">${t('earnedSoFar')}</span>
+                <span class="ov-breakdown-stat-val">${sk('72px','16px')}</span>
               </div>
               <div class="ov-breakdown-stat">
                 <span class="ov-breakdown-stat-label">${t('daysWorkedLabel')}</span>
                 <span class="ov-breakdown-stat-val">18</span>
               </div>
               <div class="ov-breakdown-stat">
-                <span class="ov-breakdown-stat-label">${t('ovRemainingHours')}</span>
+                <span class="ov-breakdown-stat-label">${t('salaryRemaining')}</span>
                 <span class="ov-breakdown-stat-val ov-breakdown-stat-val--blue">${sk('56px','16px')}</span>
               </div>
             </div>

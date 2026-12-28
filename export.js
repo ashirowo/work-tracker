@@ -18,7 +18,7 @@ import { TR, LANG_LOCALE, applyLanguage } from './translations.js';
 import { calcWage as calcWageCore } from './calc.js';
 import { DEFAULT_PROFILE, isUsableProfile } from './profile.js';
 import { pad, mkds, pd, dowOf, isSun, isSat, getMonday } from './core/dates.js';
-import { entryHours, hasWorkedBy } from './domain/log-entries.js';
+import { entryHours, hasWorkedBy, splitHolidayLogs } from './domain/log-entries.js';
 import { shiftForIn, allAnchorsSame } from './domain/shift-pattern.js';
 import { calcWageIn, liveGrossIn, autoEffIn } from './domain/earnings.js';
 import { govCacheSnapshot, translateHolidayName } from './data/holidays.js';
@@ -50,7 +50,7 @@ function tFor(lang, k, ...a) {
   return typeof fn === 'function' ? fn(...a) : (fn || k);
 }
 
-function getLogs() { return ld('wt4_logs', {}); }
+function getLogs() { return splitHolidayLogs(ld('wt4_logs', {})).visible; }
 function getShifts() { return ld('wt4_shifts', {}); }
 // Read-only view of the wage timeline: same normalization app.js applies, but
 // never persisted from here (the app path has always migrated before export runs).

@@ -238,7 +238,6 @@ function chromeParts(y,m){
   // Skip Sundays and public holidays — those are auto-credited (see autoGross/
   // autoEff), so a manual "log today" prompt doesn't apply.
   const _td=today();
-  const hasPlans=Object.keys(logs).some(ds=>ds>_td && ds.startsWith(`${y}-${pad(m+1)}-`));
   const _tdInMonth = pd(_td).getFullYear()===y && pd(_td).getMonth()===m;
   const _quickDef = (_tdInMonth && !logs[_td] && !(isSun(_td)||isHol(_td))) ? defaultLogFor(_td) : null;
   let quickLogCTA='';
@@ -287,7 +286,6 @@ function chromeParts(y,m){
        <span class="cal-leg-item cal-leg-item--night"><i class="fa-solid fa-moon"></i> ${t('nightShift')}</span>
        ${monthHasDouble(y,m)?`<span class="cal-leg-item cal-leg-item--double"><i class="fa-solid fa-rotate"></i> ${t('doubleShift')}</span>`:''}
        <span class="cal-leg-item cal-leg-item--auto"><i class="fa-solid fa-circle"></i> ${t('dayOff')}</span>
-       ${hasPlans?`<span class="cal-leg-item cal-leg-item--planned">${t('planned')}</span>`:''}
        <span class="shift-hint">${t('shiftHint')}</span>`
   };
 }

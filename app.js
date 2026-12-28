@@ -1,3 +1,4 @@
+import { DEFAULT_SALARY_TARGET } from './domain/salary-target.js';
 import { accountStorage } from './core/account-storage.js';
 import { scheduleSync, currentAccount,
          createShare, deleteShare, listMyShares } from './firebase.js';
@@ -8,7 +9,7 @@ import { DEFAULT_PROFILE, isUsableProfile } from './profile.js';
 import { needsNightSchedule } from './profile-v2.js';
 import { showSnackbar } from './ui/snackbar.js';
 import { pad, mkds, pd, dowOf, isSun, isSat, getMonday } from './core/dates.js';
-import { isZeroDay } from './domain/log-entries.js';
+import { isZeroDay, splitHolidayLogs } from './domain/log-entries.js';
 import { shiftForIn, applyAnchor, recentAnchorsFixedDay } from './domain/shift-pattern.js';
 import { normalizeWages, wageForIn, schedule2027, increase2027 } from './domain/wage-history.js';
 import { DEFAULT_INSURANCE, careRateOfGross as careRateOf, insuranceRate as insRateOf, applyDeductionRate } from './domain/deductions.js';
@@ -58,7 +59,7 @@ function refreshSyncedData(){
   S.theme = ld('wt4_theme','dark');
   S.taxRate = ld('wt4_tax_rate',DEFAULT_TAX);
   S.holAuto = ld('wt4_hol_auto',true);
-  S.targetHrs = ld('wt4_target_hrs',250);
+  S.targetSalary = ld('wt4_target_salary',DEFAULT_SALARY_TARGET);
   render();
 }
 window._appBridge = { refreshSyncedData, updateSyncUI };
@@ -130,8 +131,13 @@ function sv(k,v){accountStorage.setItem(k,JSON.stringify(v));}
 // today() stays HERE (not imported from core/dates.js): the golden oracle
 // reassigns it to a pinned fixture date, which an imported binding cannot be.
 function today(){const d=new Date();return mkds(d.getFullYear(),d.getMonth(),d.getDate());}
-function getLogs(){return ld('wt4_logs',{});}
-function saveLogs(l){sv('wt4_logs',l);scheduleSync();}
+function readLogs(){return splitHolidayLogs(ld('wt4_logs',{}));}
+function getLogs(){return readLogs().visible;}
+function saveLogs(l){
+  // Retain earlier credits for backdating. An edit on the same day wins.
+  sv('wt4_logs',{...readLogs().hidden,...l});
+  scheduleSync();
+}
 function defaultLogFor(dateStr){ return defaultLogForIn(APP_ENV, dateStr); }
 function buildQuickLogEntry(dateStr){ return buildQuickLogEntryIn(APP_ENV, dateStr); }
 function getShifts(){return ld('wt4_shifts',{});}
@@ -249,7 +255,7 @@ let S={
   // onboarding/onboarding.js). Reached only when no preference is stored yet.
   lang:normLang(ld('wt4_lang','ko')),theme:ld('wt4_theme','dark'),holAuto:ld('wt4_hol_auto',true),
   taxRate:ld('wt4_tax_rate',DEFAULT_TAX),
-  targetHrs:ld('wt4_target_hrs',250),
+  targetSalary:ld('wt4_target_salary',DEFAULT_SALARY_TARGET),
   tab:'calendar',calY:new Date().getFullYear(),calM:new Date().getMonth(),
   modal:null,
   chartRange:'3m',   // '3m' | '6m' | '1y'
@@ -278,7 +284,7 @@ function t(k,...a){const fn=(TR[S.lang]||TR.en)[k];return typeof fn==='function'
 const _SUCCESS_MSG={
   taxRate:   ()=>t('taxRateSaved'),
   insurance: ()=>t('insuranceSaved'),
-  targetHrs: ()=>t('monthlyTargetSaved'),
+  targetSalary: ()=>t('monthlyTargetSaved'),
   holAuto:   ()=>t('holAutoSaved'),
 };
 function showSuccess(val){
@@ -367,7 +373,7 @@ function onboardingCtx(){
 // view). HOLIDAYS is the live app-owned map (mutated in place by the service).
 function settingsCtx(){
   return { S, t, render, sv, scheduleSync, today,
-           getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, autoEff,
+           getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, autoGross, applyTax,
            getTaxPct, isHolAuto, getWage,
            getDeductionMode, getInsurance, careRateOfGross, insuranceRate,
            rulesRows, getUpcomingHolidays, buildStats, wizT,
@@ -443,9 +449,19 @@ function wageNotice(){
   }
   const rate='<bdi>₩'+increase2027.amount.toLocaleString(LANG_LOCALE[S.lang])+'</bdi>';
   return `<aside class="wage-notice" role="status">
-    <div><strong>${t('increaseTitle')}</strong><p>${t('increaseBody',rate)}</p></div>
-    <div class="wage-notice-actions"><button id="review-increase">${t('reviewIncrease')}</button>
-    <button id="dismiss-increase">${t('dismissIncrease')}</button></div>
+    <span class="quick-log-cta__ico" aria-hidden="true">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m3 17 6-6 4 4 8-9M14 6h7v7"/>
+      </svg>
+    </span>
+    <div class="wage-notice-copy">
+      <strong>${t('increaseTitle',rate)}</strong>
+      <p>${t('increaseBody')}</p>
+    </div>
+    <div class="wage-notice-actions">
+      <button class="btn-sec" id="review-increase">${t('reviewIncrease')}</button>
+      <button class="btn-pri" id="dismiss-increase">${t('dismissIncrease')}</button>
+    </div>
   </aside>`;
 }
 

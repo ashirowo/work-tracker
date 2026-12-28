@@ -398,6 +398,7 @@ export function buildModal(ctx){
 
     logs[date]={regHrs:r,otHrs:o,hrs:r+o,gross:c.gross,net:c.net,eff:c.eff,
       shiftOverride:override,...(creditOverride!==undefined&&{holCreditOverride:creditOverride}),
+      ...(creditOverride===true&&{holCreditSource:'manual'}),
       ...(noteVal&&{note:noteVal})};
     saveLogs(logs);closeModal(true);
   });

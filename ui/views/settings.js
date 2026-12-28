@@ -1,3 +1,4 @@
+import { exceedsSalaryLimit, parseSalaryTarget, salaryGoal, salaryTargetLabel, MAX_SALARY_TARGET } from '../../domain/salary-target.js';
 import { numberLocale, monthDay } from '../dom.js';
 import { showSnackbar } from '../snackbar.js';
 import { accountStorage } from '../../core/account-storage.js';
@@ -31,14 +32,14 @@ import { buildRows, exportCSV, exportPDF, monthsWithData as expMonthsWithData } 
 
 // Bound from ctx on each render/wire:
 let S, t, render, sv, scheduleSync, today,
-    getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, autoEff,
+    getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, autoGross, applyTax,
     getTaxPct, isHolAuto, getWage,
     getDeductionMode, getInsurance, careRateOfGross, insuranceRate,
     rulesRows, getUpcomingHolidays, buildStats, wizT,
     HOLIDAYS, appFooter, showSuccess, switchTab,
     openWorkplace, openShare, openImport, openAllHolidays;
 const bind = ctx => ({ S, t, render, sv, scheduleSync, today,
-    getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, autoEff,
+    getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, autoGross, applyTax,
     getTaxPct, isHolAuto, getWage,
     getDeductionMode, getInsurance, careRateOfGross, insuranceRate,
     rulesRows, getUpcomingHolidays, buildStats, wizT,
@@ -48,12 +49,17 @@ const bind = ctx => ({ S, t, render, sv, scheduleSync, today,
 // Active UI language (settings-only; reads the bound S). Verbatim from app.js.
 function getLang(){return S?.lang||accountStorage.getItem('wt4_lang')||'ko';}
 
-function targetHours(value){
-  return S.lang==='ar'?String(value):value+t('hoursUnit');
+function targetLabel(value){
+  return salaryTargetLabel(value,numberLocale());
 }
 
-function targetLabel(value){
-  return S.lang==='ar'?TR.ar.ovHourCount(value):targetHours(value);
+function earnedThisMonth(){
+  const now=pd(today()), logs=getLogs();
+  let gross=0;
+  for(let d=1;d<=now.getDate();d++){
+    gross+=autoGross(mkds(now.getFullYear(),now.getMonth(),d),logs);
+  }
+  return applyTax(gross);
 }
 
 function holidayBadge(enabled){
@@ -84,7 +90,7 @@ export function buildSettings(ctx){
         <div class="sw-dot${isCurrent?' sw-dot--active':''}"></div>
       </div>
       <div class="sw-row-glass">
-        <div class="sw-date">${fmtWageDate(w.date)}${w.date>today()?`<small class="sw-scheduled">${t('wageScheduled')}</small>`:''}</div>
+        <div class="sw-date">${fmtWageDate(w.date)}</div>
         ${isCurrent?`<span class="sw-current-badge sw-current-badge--mobile-only">${t('wageBadgeCurrent')}</span>`:''}
         <div class="sw-amount">₩${w.amount.toLocaleString(numberLocale())}</div>
         <button class="sw-three-dot" data-wage-menu="${realIdx}" aria-label="${TR[S.lang].wageOptions || 'Options'}" title="${TR[S.lang].wageOptions || 'Edit or delete'}">
@@ -110,14 +116,8 @@ export function buildSettings(ctx){
   const taxDash=Math.round((Math.min(taxPct,100)/100)*trCirc);
 
   // ── Target ring + data ────────────────────────────────────────────────────
-  const tgt=S.targetHrs||250;
+  const {target:tgt,salaryProgress:tgtPct}=salaryGoal(earnedThisMonth(),S.targetSalary);
   const targetText=targetLabel(tgt);
-  const nowD=new Date(),curY=nowD.getFullYear(),curMo=nowD.getMonth();
-  const todayStr2=today(),logs2=getLogs();
-  let curHrs=0;
-  const dInM2=new Date(curY,curMo+1,0).getDate();
-  for(let d=1;d<=dInM2;d++){const ds=mkds(curY,curMo,d);if(ds>todayStr2)break;curHrs+=autoEff(ds,logs2);}
-  const tgtPct=Math.min(100,Math.round((curHrs/tgt)*100));
   const TG_R=46,TG_C=56,TG_SW=9;
   const tgCirc=2*Math.PI*TG_R;
   const tgDash=Math.round((tgtPct/100)*tgCirc);
@@ -147,10 +147,10 @@ export function buildSettings(ctx){
     </div>
 
     <!-- MONTHLY TARGET -->
-    <div class="s3-card">
+    <div class="s3-card s3-salary-card">
       <div class="s3-eyebrow">
         <div class="s3-icon-badge s3-icon-badge--teal s3-icon-badge--lg">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <i class="fa-solid fa-bullseye"></i>
         </div>
         <span>${t('monthlyTarget').toUpperCase()}</span>
       </div>
@@ -158,8 +158,8 @@ export function buildSettings(ctx){
       <!-- Hero: label+number left, ring right — aligned on same baseline row -->
       <div class="s3-target-hero">
         <div class="s3-target-left">
-          <div class="s3-sub-label" style="margin-bottom:6px;">${t('monthlyTargetHoursLabel')}</div>
-          <div class="s3-target-val" id="tgt-display-val" style="font-size:${targetText.length<=4?'34px':targetText.length<=6?'26px':'20px'}">${targetText}</div>
+          <div class="s3-sub-label" style="margin-bottom:6px;">${t('salaryTarget')}</div>
+          <div class="s3-target-val" id="tgt-display-val" dir="ltr" data-long="${targetText.length>7}">${targetText}</div>
         </div>
         <div class="s3-target-ring">
           <svg id="tgt-ring-svg" viewBox="0 0 ${TG_C*2} ${TG_C*2}" width="${TG_C*2}" height="${TG_C*2}" style="filter:drop-shadow(0 0 12px rgba(108,134,255,0.3))">
@@ -174,25 +174,24 @@ export function buildSettings(ctx){
               stroke-dasharray="${tgDash} ${tgCirc-tgDash}" stroke-dashoffset="${tgCirc*0.25}" stroke-linecap="round"
               style="transition:stroke-dasharray 0.55s cubic-bezier(0.4,0,0.2,1);"/>
             <text id="tgt-ring-txt" x="${TG_C}" y="${TG_C+1}" text-anchor="middle" dominant-baseline="middle"
-              fill="var(--text)" font-size="18" font-weight="700" font-family="inherit">${tgtPct}%</text>
+              fill="var(--text)" font-size="21" font-weight="700" font-family="inherit">${tgtPct}%</text>
           </svg>
-          <div class="s3-target-sub" id="tgt-ring-sub">${curHrs.toFixed(1)} / ${targetHours(tgt)}</div>
         </div>
       </div>
 
       <!-- Quick presets: 3 in a row -->
       <div class="s3-sub-label s3-presets-label">${t('monthlyTargetPresets')}</div>
-      <div class="s3-pill-grid s3-pill-grid--3" style="margin-bottom:10px;">
-        ${[180,250,300].map(h=>`<button class="s3-pill${(S.targetHrs||250)===h?' s3-pill--active':''}" data-target-preset="${h}">${targetHours(h)}</button>`).join('')}
+      <div class="s3-pill-grid s3-pill-grid--3">
+        ${[2500000,3000000,3500000].map(amount=>`<button class="s3-pill${tgt===amount?' s3-pill--active':''}" data-target-preset="${amount}">₩${amount/1e6}M</button>`).join('')}
       </div>
 
-      <!-- Custom input: full-width below the 3 presets -->
+      <label class="s3-sub-label" for="target-salary-in">${t('monthlyTargetSub')}</label>
       <div class="s3-custom-row--full s3-custom-row" style="margin-bottom:10px;">
-        <input class="s3-inp s3-inp--full" id="target-hrs-in" type="number" value="${tgt}" min="1" max="500" step="1" placeholder="${t('monthlyTargetCustom')}">
-        <span class="s3-inp-unit">${t('hoursUnit')}</span>
+        <input class="s3-inp s3-inp--full" id="target-salary-in" type="text" dir="ltr" required value="${tgt.toLocaleString('en-US')}" aria-label="${t('monthlyTargetCustom')}" placeholder="${t('monthlyTargetCustom')}">
+        <span class="s3-inp-unit">₩</span>
       </div>
 
-      <button class="s3-full-btn" id="save-target-hrs">${t('monthlyTargetSave')}</button>
+      <button class="s3-full-btn" id="save-target-salary">${t('monthlyTargetSave')}</button>
     </div>
 
     <!-- INCOME TAX RATE -->
@@ -1203,17 +1202,8 @@ export function wireSettings(ctx){
     btn.addEventListener('click',()=>{
       if(getDeductionMode()===btn.dataset.dedMode)return; // already active — no-op
       setDeductionMode(btn.dataset.dedMode);
-      // Refresh ONLY the stats hero so earnings reflect the new mode. A full
-      // render() would rebuild the settings screen too, destroying the other
-      // card's grayed-out CSS transition (and re-flashing its ring animation).
-      // setDeductionMode() already updated both cards' active/inactive state.
-      const hero=document.querySelector('.stats-hero');
-      if(hero){
-        const tmp=document.createElement('div');
-        tmp.innerHTML=buildStats();
-        const fresh=tmp.firstElementChild;
-        if(fresh){ hero.replaceWith(fresh); requestAnimationFrame(animateStatsHero); }
-      }
+      // Update both pay indicators without interrupting the mode switch animation.
+      refreshSalaryStats();
       // Refresh just the deduction row (last row) in the Wage Calculation
       // Rules card so it reflects Tax vs 4 Insurances instantly — no need to
       // rebuild the whole rules list or reload the page.
@@ -1266,67 +1256,113 @@ export function wireSettings(ctx){
     showSuccess('insurance');
   });
 
-  // ── Target hours ring animation (mirrors tax ring pattern) ──────────────────
+  function refreshSalaryStats(){
+    const hero=document.querySelector('.stats-hero');
+    if(hero){
+      const tmp=document.createElement('div');
+      tmp.innerHTML=buildStats();
+      hero.replaceWith(tmp.firstElementChild);
+      requestAnimationFrame(animateStatsHero);
+    }
+    const amount=parseSalaryTarget(document.getElementById('target-salary-in')?.value || '');
+    animateTargetRing(amount || S.targetSalary);
+  }
+
+  // ── Salary target ring animation (mirrors tax ring pattern) ──────────────────
   function animateTargetRing(newTgt){
     const arc=document.getElementById('tgt-ring-arc');
     const txt=document.getElementById('tgt-ring-txt');
-    const sub=document.getElementById('tgt-ring-sub');
     const disp=document.getElementById('tgt-display-val');
     if(!arc)return;
-    // Re-compute progress against the new target value (curHrs unchanged)
-    const nowD2=new Date(),curY2=nowD2.getFullYear(),curMo2=nowD2.getMonth();
-    const tStr2=today(),logs3=getLogs();
-    let cHrs=0;
-    const dInM3=new Date(curY2,curMo2+1,0).getDate();
-    for(let d=1;d<=dInM3;d++){const ds=mkds(curY2,curMo2,d);if(ds>tStr2)break;cHrs+=autoEff(ds,logs3);}
-    const TG_R2=46,TG_SW2=9;
+    const earned=earnedThisMonth();
+    const TG_R2=46;
     const circ2=2*Math.PI*TG_R2;
-    const pct2=Math.min(100,Math.round((cHrs/newTgt)*100));
+    const pct2=salaryGoal(earned,newTgt).salaryProgress;
     const dash2=Math.round((pct2/100)*circ2);
     arc.setAttribute('stroke-dasharray',dash2+' '+(circ2-dash2));
     arc.setAttribute('stroke-dashoffset',circ2*0.25);
     if(txt)txt.textContent=pct2+'%';
-    if(sub)sub.textContent=cHrs.toFixed(1)+' / '+targetHours(newTgt);
     if(disp){
-      const label=targetLabel(newTgt);
-      const len=label.length;
-      disp.style.fontSize=len<=4?'34px':len<=6?'26px':'20px';
-      disp.textContent=label;
+      disp.textContent=targetLabel(newTgt);
+      disp.dataset.long=String(disp.textContent.length>7);
     }
   }
-  function previewTargetHrs(v){
+  function previewTargetSalary(v){
     animateTargetRing(v);
     document.querySelectorAll('[data-target-preset]').forEach(b=>{
       b.classList.toggle('s3-pill--active', parseInt(b.dataset.targetPreset)===v);
     });
   }
-  const saveTargetBtn=document.getElementById('save-target-hrs');
+  const rangeMessage=t('monthlyTargetRange')+' ₩1 – ₩'+MAX_SALARY_TARGET.toLocaleString('en-US');
+  const saveTargetBtn=document.getElementById('save-target-salary');
   if(saveTargetBtn)saveTargetBtn.addEventListener('click',()=>{
-    const inp=document.getElementById('target-hrs-in');
+    const inp=document.getElementById('target-salary-in');
     if(!inp)return;
-    let v=parseInt(inp.value);
-    if(isNaN(v)||v<1)return;
-    v=Math.min(500,Math.max(1,v));
-    inp.value=v;
-    previewTargetHrs(v);
-    S.targetHrs=v;sv('wt4_target_hrs',v);scheduleSync();showSuccess('targetHrs');
+    const v=parseSalaryTarget(inp.value);
+    if(!v){
+      inp.setCustomValidity(rangeMessage);
+      inp.reportValidity();
+      return;
+    }
+    S.targetSalary=v;sv('wt4_target_salary',v);scheduleSync();showSuccess('targetSalary');
   });
-  // Target hours presets — preview ring immediately on click
+  // Salary target presets — preview ring immediately on click
   document.querySelectorAll('[data-target-preset]').forEach(btn=>{
     btn.addEventListener('click',()=>{
       const v=parseInt(btn.dataset.targetPreset);
-      const inp=document.getElementById('target-hrs-in');
-      if(inp)inp.value=v;
-      previewTargetHrs(v);
+      const inp=document.getElementById('target-salary-in');
+      if(inp){inp.value=v.toLocaleString('en-US');inp.setCustomValidity('');}
+      previewTargetSalary(v);
     });
   });
   // Custom input — preview ring live as user types
-  const targetInp=document.getElementById('target-hrs-in');
-  if(targetInp)targetInp.addEventListener('input',()=>{
-    const v=parseInt(targetInp.value);
-    if(isNaN(v)||v<1||v>500)return;
-    previewTargetHrs(v);
-  });
+  const targetInp=document.getElementById('target-salary-in');
+  if(targetInp){
+    // Skip a grouping comma when deleting so the adjacent digit is removed.
+    targetInp.addEventListener('beforeinput',e=>{
+      const i=targetInp.selectionStart;
+      if(i!==targetInp.selectionEnd || !/^\d{1,3}(,\d{3})+$/.test(targetInp.value))return;
+      if(e.inputType==='deleteContentBackward' && targetInp.value[i-1]===',')
+        targetInp.setSelectionRange(i-1,i-1);
+      if(e.inputType==='deleteContentForward' && targetInp.value[i]===',')
+        targetInp.setSelectionRange(i+1,i+1);
+    });
+    let decimalComma=false;
+    function updateSalaryInput(e){
+      if(e.isComposing)return;
+      targetInp.setCustomValidity('');
+      // Remove auto-inserted separators before interpreting a typed suffix (9900m).
+      if(/^[mb]$/i.test(e.data) && /^\d{1,3}(,\d{3})+[mb]$/i.test(targetInp.value)){
+        targetInp.value=targetInp.value.replaceAll(',','');
+      }
+      const text=targetInp.value;
+      // Preserve decimal shorthand such as 3.5m while it is being entered.
+      decimalComma=(decimalComma || e.data===',') && /^\d{1,3},\d{0,2}$/.test(text);
+      if(text.length<=32 && /^[0-9,]+$/.test(text) && !decimalComma){
+        const caret=targetInp.selectionStart;
+        const digitsBefore=text.slice(0,caret).replaceAll(',','').length;
+        const grouped=text.replaceAll(',','').replace(/\B(?=(\d{3})+(?!\d))/g,',');
+        if(grouped!==text){
+          targetInp.value=grouped;
+          let pos=0, digits=0;
+          while(pos<grouped.length && digits<digitsBefore){
+            if(grouped[pos++]!==',')digits++;
+          }
+          targetInp.setSelectionRange(pos,pos);
+        }
+      }
+      // Keep the field, preview and saved value in sync even on paste or IME input.
+      if(exceedsSalaryLimit(targetInp.value)){
+        targetInp.value=MAX_SALARY_TARGET.toLocaleString('en-US');
+        decimalComma=false;
+      }
+      const v=parseSalaryTarget(targetInp.value);
+      if(v)previewTargetSalary(v);
+      else if(targetInp.value.trim())targetInp.setCustomValidity(rangeMessage);
+    }
+    targetInp.addEventListener('input',updateSalaryInput);
+    targetInp.addEventListener('compositionend',updateSalaryInput);
+  }
   document.getElementById('hol-view-all-btn')?.addEventListener('click', () => {
     openAllHolidays();
   });

@@ -1815,7 +1815,8 @@ body.modal-open .hdr-mini{pointer-events:none;}
   -webkit-backdrop-filter:blur(16px) saturate(140%);
 }
 .smc-item{ display:flex;align-items:center;gap:10px;flex:1;min-width:0; }
-.smc-text{ display:flex;flex-direction:column;min-width:0; }
+.smc-text{ display:flex;flex-direction:column;min-width:0;flex:1; }
+.smc-text .stat-progress-bar{height:4px;margin-top:6px;}
 .smc-value{
   font-family:'Space Grotesk','Inter','Noto Sans Arabic',system-ui,sans-serif;
   font-size:var(--fs-700);font-weight:700;letter-spacing:-0.02em;color:var(--text);line-height:1;
@@ -2051,10 +2052,6 @@ body.modal-open .hdr-mini{pointer-events:none;}
 /* Double-shift days — matches the teal .dc-shift--double icon; only shown
    in the legend when the displayed month actually has a logged double shift. */
 .cal-leg-item--double{ color:#00d2be; }
-.cal-leg-item--planned{color:var(--text-muted);}
-.cal-leg-item--planned::before{
-  content:"";width:11px;height:11px;border-radius:3px;border:1px dashed currentColor;
-}
 
 /* ── Day cell shift icons ── */
 .dc-today-badge{
@@ -3022,13 +3019,14 @@ body.modal-open .hdr-mini{pointer-events:none;}
   overflow-wrap:anywhere;
   text-wrap:balance;
 }
-@container (max-width:310px){
+@container (max-width:560px){
   .ov-breakdown-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
 }
 .ov-breakdown-stat-val{
+  font-size:clamp(14px,3.6cqi,20px);
+  overflow-wrap:anywhere;
   margin-top:auto;
   font-family:'Space Grotesk','Inter','Noto Sans Arabic',system-ui,sans-serif;
-  font-size:var(--fs-600);
   font-weight:800;
   letter-spacing:-0.04em;
   color:var(--text);
@@ -3905,7 +3903,7 @@ body.modal-open .hdr-mini{pointer-events:none;}
   color:#00d2be;
   text-shadow:0 0 18px rgba(0,210,190,0.20);
 }
-.ov-stat4-val--white{ color:var(--text); }
+.ov-stat4-val--blue{ color:var(--primary); }
 .ov-stat4-secondary--accent{color:var(--primary);font-weight:600;}
 
 /* Hours card — inline value + target */
@@ -7145,21 +7143,29 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 
 /* ── Wage timeline ── */
 .wage-notice{
-  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
-  gap:12px;margin-bottom:16px;padding:16px 18px;border-radius:var(--radius-lg);
-  background:var(--info-bg);border:1px solid rgba(124,147,255,.3);
-  color:var(--text);font-size:var(--fs-300);
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+  gap:14px;margin-bottom:16px;padding:18px 20px;border-radius:var(--radius-2xl);
+  background:linear-gradient(115deg,var(--primary-bg),transparent 68%),var(--bg-card);
+  border:1px solid var(--border-strong);box-shadow:var(--shadow);color:var(--text);
 }
-.wage-notice>div:first-child{flex:1 1 320px;}
-.wage-notice p{margin:4px 0 0;line-height:1.5;font-size:var(--fs-200);}
-.wage-notice-actions{display:flex;flex-wrap:wrap;gap:8px;}
+.wage-notice .quick-log-cta__ico{width:42px;height:42px;}
+.wage-notice-copy strong{font-size:var(--fs-500);letter-spacing:-.02em;line-height:1.35;}
+.wage-notice-copy bdi{color:var(--success);white-space:nowrap;}
+.wage-notice-copy p{
+  margin:4px 0 0;line-height:1.5;font-size:var(--fs-300);
+  color:color-mix(in srgb,var(--text-muted) 65%,var(--text));
+}
+.wage-notice-actions{display:flex;gap:8px;}
 .wage-notice-actions button{
-  border:1px solid rgba(124,147,255,.4);border-radius:var(--radius-md);
-  padding:10px 14px;background:var(--bg-card);color:var(--text);
-  cursor:pointer;font:inherit;font-weight:600;
+  flex:auto;padding:10px 16px;min-height:42px;border-radius:var(--radius-lg);
 }
-#review-increase{background:#4759c8;color:white;}
-.sw-scheduled{display:block;color:var(--info);margin-top:2px;}
+.wage-notice-actions .btn-sec{color:var(--text);}
+@media(max-width:700px){
+  .wage-notice{grid-template-columns:auto minmax(0,1fr);padding:16px;gap:14px 12px;align-items:start;}
+  .wage-notice .quick-log-cta__ico{width:34px;height:34px;}
+  .wage-notice-actions{grid-column:1/-1;}
+  .wage-notice-actions button{flex:1;min-width:0;padding:11px 6px;}
+}
 .sw-timeline-scroll{
   /* Horizontal inset gives the active dot's glow (left) and the current row's
      box-shadow (right) room before any clip. Vertical inset is smaller so it
@@ -7402,26 +7408,28 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   margin:4px 0 12px;
 }
 
-/* ── Target: hero layout (label+number left, ring right) — same row baseline ── */
+/* Size the salary summary against the card's available width. */
+.s3-salary-card{container-type:inline-size;min-width:0;}
 .s3-target-hero{
   display:flex;align-items:center;justify-content:space-between;
-  gap:12px;
-  margin-bottom:18px;
-  margin-top:4px;
+  gap:16px;margin:8px 0 24px;
 }
-.s3-target-left{
-  display:flex;flex-direction:column;align-items:flex-start;
-  min-width:0;
-}
+.s3-target-left{min-width:0;}
 .s3-target-val{
-  font-size:var(--fs-1000);font-weight:800;letter-spacing:-0.03em;
-  color:var(--text);line-height:1;
-  margin-top:2px;
-  white-space:nowrap;
+  font-size:clamp(22px,11cqi,32px);font-weight:800;letter-spacing:-0.03em;
+  color:var(--text);line-height:1.2;overflow-wrap:anywhere;
 }
-.s3-target-ring{display:flex;flex-direction:column;align-items:center;gap:5px;flex-shrink:0;}
-.s3-target-sub{font-size:var(--fs-50);color:var(--text-muted);font-weight:500;white-space:nowrap;text-align:center;}
-/* Spacing above the Quick presets label */
+.s3-target-val[data-long="true"]{font-size:clamp(16px,8cqi,22px);}
+:lang(ar) .s3-target-val{text-align:right;}
+.s3-target-ring{flex:none;width:clamp(90px,44cqi,124px);}
+.s3-target-ring svg{display:block;width:100%;height:auto;}
+.s3-salary-card .s3-pill-grid{margin-bottom:18px;}
+.s3-salary-card label.s3-sub-label{display:block;margin-bottom:8px;}
+@container (max-width:210px){
+  .s3-salary-card .s3-target-hero{flex-direction:column-reverse;text-align:center;}
+  .s3-salary-card .s3-target-val{text-align:center;}
+}
+
 .s3-presets-label{margin-bottom:8px !important;}
 
 /* ── Pill grids ── */
@@ -7784,7 +7792,7 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 @media(max-width:860px){
   .s3-row{grid-template-columns:1fr 1fr;}
   .s3-row .s3-card:first-child{grid-column:span 2;}
-  .s3-target-hero{flex-direction:row;align-items:center;}
+
 }
 @media(max-width:580px){
   .s3-row{grid-template-columns:1fr;}
@@ -10953,7 +10961,7 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 :lang(ar):is(.obx-lang-label,.hdr-dropdown-item span){font-size:14px;}
 :lang(ar) :is(input[type=number],input[type=time],input[type=date],input[type=month],
   input[inputmode=numeric],input[inputmode=decimal],.imm-input,.shm-code,.shm-item-code,
-  .wm2-note-count,.wm2-net,.obx-input-wrap,.s3-target-sub,.ov-num,.stat-progress-bar,.ov-stat4-bar-track,.nsx-times,.nsx-tl,.nsx-pv-shift-v,.stat-pay-ring,.stat-pay-value,.stat-mini-sub,
+  .wm2-note-count,.wm2-net,.obx-input-wrap,.ov-num,.stat-progress-bar,.ov-stat4-bar-track,.nsx-times,.nsx-tl,.nsx-pv-shift-v,.stat-pay-ring,.stat-pay-value,.stat-mini-sub,
   .rs-pay,.asm-row-pay,.sw-amount,.s3-big-val,.obx-preview-val,#wm2-rate,canvas){
   direction:ltr;
   unicode-bidi:isolate;
@@ -11177,7 +11185,6 @@ tr.wage-row--editing td{background:var(--primary-glow);}
     flex:1;margin-top:0;flex-flow:column nowrap;align-items:flex-start;
     justify-content:flex-start;gap:2px;
   }
-  .ov-stat4-foot .ov-stat4-secondary--accent{order:-1;}
   .ov-stat4-foot :is(.ov-stat4-badge,.ov-stat4-delta){
     margin-top:auto;
     padding:3px 7px;font-size:12px;line-height:1.5;gap:4px;

@@ -29,7 +29,7 @@ const SYNC_KEYS = {
   dedMode:  'wt4_deduction_mode',
   insurance:'wt4_insurance',
   profile:   'wt4_profile',   // pay profile — joined AFTER merge:true rollout (v46+)
-  targetHrs: 'wt4_target_hrs', // monthly target hours
+  targetSalary: 'wt4_target_salary', // monthly net salary goal (KRW)
 };
 
 

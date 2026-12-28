@@ -1,3 +1,4 @@
+import { salaryGoal, salaryHours } from './salary-target.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // domain/projections.js — the Overview tab's aggregation + projection math
 // (Phase 8c).
@@ -6,7 +7,7 @@
 // per-month aggregation, the six-bucket pattern projection (decay-weighted
 // blending with deterministic floors), best-month/top-day, and the stat-card
 // derivations. It is PURE with respect to the app shell:
-//   • no S — callers inject targetHrs; the S.chartRange clamp stays in the view;
+//   • no S — callers inject targetSalary; the S.chartRange clamp stays in the view;
 //   • no new Date() — callers inject nowDate (tests pin it);
 //   • no HTML — it returns a data object the view renders.
 //
@@ -17,7 +18,7 @@
 //
 // Bodies are verbatim from app.js buildOverview(). The only edits are the
 // env/opts bindings at the top of computeOverviewData, two documented
-// transforms (`new Date()` → nowDate, `S.targetHrs` → targetHrs) and the
+// transforms (`new Date()` → nowDate, `S.targetSalary` → targetSalary) and the
 // trailing return object.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -25,7 +26,7 @@ import { pad, mkds, pd, isSat, isSun } from '../core/dates.js';
 import { isZeroDay } from './log-entries.js';
 import { entryPayIn, liveGrossIn, autoEffIn, baseEffForIn, bucketKeysIn, bucketForIn, bucketDeterministicEffIn } from './earnings.js';
 
-export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
+export function computeOverviewData(env, { nowDate, todayStr, targetSalary }){
   // Bind the app.js names the moved bodies close over, so they stay verbatim.
   const applyTax = env.applyTax, wageFor = env.wageFor, shiftFor = env.shiftFor;
   const autoGross = (ds, logsArg) => liveGrossIn(env, ds, logsArg);
@@ -285,8 +286,7 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
   months.forEach(ym=>{ const td=monthData[ym].topDay; if(td&&(!allTimeTopDay||td.net>allTimeTopDay.net)) allTimeTopDay=td; });
 
   // ── This Month summary ────────────────────────────────────────────────────
-  const target=targetHrs||250;
-  const remaining=Math.max(0,target-curData.days*0+0); // placeholder — use hrs
+  const goal=salaryGoal(applyTax(curData.gross),targetSalary);
   const hrsWorked=parseFloat(
     (() => {
       let h=0;
@@ -299,8 +299,7 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
       return h.toFixed(1);
     })()
   );
-  const hrsRemaining=Math.max(0,target-hrsWorked);
-  const hrsProgress=Math.min(100,Math.round((hrsWorked/target)*100));
+  const {hoursToTarget}=salaryHours(hrsWorked,goal.salaryRemaining,applyTax(wageFor(todayStr)));
   // Use explicit logs (including days off) to infer when tracking began.
   // Automatic credits still contribute to net pay, but cannot establish a start.
   const salaryMonths=months.filter(ym=>ym<curYM);
@@ -356,7 +355,7 @@ export function computeOverviewData(env, { nowDate, todayStr, targetHrs }){
     projection, projectionLow, projectionHigh,
     bestMonthYM, pastBestYM, soleBestMonth, allTimeTopDay,
     chart: { months: chartMonths, values: chartValues },
-    target, remaining, hrsWorked, hrsRemaining, hrsProgress,
+    ...goal, hoursToTarget, hrsWorked,
     avgSalary, avgMonthlyHours, salaryMonthCount:salaryMonths.length,
     bestMonthDeltaPct, runnerUpYM, bestMonthHrs, bestMonthDays,
     bestDayHrs, bestDayAbovePct,

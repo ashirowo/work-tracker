@@ -18,7 +18,7 @@
 
 import { calcWage as calcWageCore, calcDay as calcDayCore, classifyDay as classifyDayCore } from '../calc.js';
 import { pd, mkds, getMonday, isSun, isSat } from '../core/dates.js';
-import { entryHours, hasWorkedBy } from './log-entries.js';
+import { entryHours, hasWorkedBy, isPreservedCredit } from './log-entries.js';
 
 // The calc.js engine call with the env packaged into its ctx (the adapter
 // formerly in app.js).
@@ -54,7 +54,8 @@ export function allWeekdaysLoggedIn(env, s){
 export function entryPayIn(env, ds, logs){
   const l = logs[ds];
   const { reg, ot } = entryHours(l);
-  return calcWageIn(env, ds, reg, ot, env.wageFor(ds), l.shiftOverride, l.holCreditOverride, logs);
+  const credit = isPreservedCredit(l) && !hasWorkedBy(logs, ds) ? false : l.holCreditOverride;
+  return calcWageIn(env, ds, reg, ot, env.wageFor(ds), l.shiftOverride, credit, logs);
 }
 
 // Gross for a date: logged days recompute from stored hours × current wage;

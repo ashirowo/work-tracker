@@ -2,7 +2,7 @@
 // domain/log-entries.js — the stored log-entry shape (Phase 2).
 //
 // A wt4_logs entry is { regHrs, otHrs, hrs, gross, net, eff, shiftOverride?,
-// holCreditOverride?, note? }. LEGACY entries (pre wage-history) carried a
+// holCreditOverride?, holCreditSource?, dayOff?, note? }. LEGACY entries (pre wage-history) carried a
 // single {hrs} field; every reader must fall back to it. That fallback used
 // to be inlined at five call sites (app.js ×4, export.js ×1) — this is its
 // single home now. The stored shape is frozen API: entries written years ago
@@ -18,16 +18,28 @@ export function entryHours(l){
   };
 }
 
-// An explicit zero-hour entry (a deliberately logged day off). Legacy {hrs}
+// Zero input hours can represent a double shift, note, credit or day off. Legacy {hrs}
 // entries are never zero-days (their regHrs is undefined) — identical to the
 // inline checks this replaces.
 export function isZeroDay(l){ return l.regHrs===0 && l.otHrs===0; }
 
 // Double shifts store zero regular hours. Days off, notes and preserved
 // holiday credits alone don't establish a work start date.
-function isWorked(log){
+export function isWorked(log){
+  if(!log) return false;
   const {reg, ot} = entryHours(log);
   return reg > 0 || ot > 0 || log.shiftOverride === 'double';
+}
+
+// Older blank zero-hour records represented days off. Keep them editable.
+export function isDayOff(log){
+  return !!log && !isWorked(log) && (log.dayOff === true ||
+    (isZeroDay(log) && !log.note?.trim() && log.holCreditOverride === undefined && log.holCreditSource !== 'auto'));
+}
+
+export function canSaveDay(log){
+  return isWorked(log) || log.dayOff === true || !!log.note?.trim()
+    || log.holCreditOverride !== undefined || log.holCreditSource === 'auto';
 }
 
 export function hasWorkedBy(logs, ds){
@@ -42,7 +54,7 @@ export function hasWorkedBy(logs, ds){
 // intact and distinguish newly saved manual credits explicitly.
 export function isPreservedCredit(log){
   return log?.holCreditOverride === true && isZeroDay(log) && log.hrs === 0
-    && !log.shiftOverride && !log.note && log.holCreditSource !== 'manual'
+    && !log.dayOff && !log.shiftOverride && !log.note && log.holCreditSource !== 'manual'
     && log.eff > 0;
 }
 

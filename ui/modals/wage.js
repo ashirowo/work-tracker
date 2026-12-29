@@ -25,7 +25,7 @@ export function buildWageModal(ctx){
   const{mode,idx}=S.wageModal;
   const wages=getWages();
   const entry=idx!==undefined?wages[idx]:null;
-  const fmtWageDate=ds=>{const[y,m,d]=ds.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(LANG_LOCALE[S.lang]||'en-US',{month:'short',day:'2-digit',year:'numeric'});};
+  const fmtWageDate=ds=>{const[y,m,d]=ds.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(LANG_LOCALE[S.lang]||'en-US',{month:'short',day:S.lang==='ar'?'numeric':'2-digit',year:'numeric'});};
 
   const ov=document.createElement('div');
   ov.className='modal-overlay';ov.id='wage-modal-ov';document.body.classList.add('modal-open');

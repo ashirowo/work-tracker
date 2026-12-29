@@ -27,7 +27,7 @@ import { pd, getMonday } from '../core/dates.js';
 import { obxWorkplaceHTML, obxWireWorkplace, obxNightHTML, obxWireNight, obxNeedsSchedPage } from '../ui/workplace-form.js';
 import { wireShareCodeInput, shareLookupByCode, shmEmptyHTML, shmFoundHeadHTML } from '../ui/share-widgets.js';
 import { WZI, SHM_IC_SEARCH } from '../ui/icons.js';
-import { escHTML, wageInputAttrs, numberLocale, acceptArabicWageDigits } from '../ui/dom.js';
+import { escHTML, wageInputAttrs, won, acceptArabicWageDigits } from '../ui/dom.js';
 import { TR, LANGUAGE_OPTIONS as OB_LANGS, applyLanguage } from '../translations.js';
 
 export function initOnboarding(ctx){
@@ -415,7 +415,7 @@ export function initOnboarding(ctx){
         </div>
         <div class="obx-preview" style="--i:6">
           <span class="obx-preview-label">${ot('obPreviewLabel')}</span>
-          <span class="obx-preview-val" id="ob-preview-val">≈ ₩${obPreviewNet().toLocaleString(numberLocale())}</span>
+          <span class="obx-preview-val" id="ob-preview-val">≈ ${won(obPreviewNet())}</span>
         </div>
         <button type="button" class="btn-pri obx-cta obx-next" style="--i:7">${ot('obNext')} ${OI.arrow}</button>`;
     }
@@ -838,7 +838,7 @@ export function initOnboarding(ctx){
     const updatePreview=()=>{
       const el=document.getElementById('ob-preview-val');
       if(!el) return;
-      el.textContent='≈ ₩'+obPreviewNet().toLocaleString(numberLocale());
+      el.textContent='≈ '+won(obPreviewNet());
       el.classList.remove('obx-pop');
       void el.offsetWidth; // restart the pop animation
       el.classList.add('obx-pop');

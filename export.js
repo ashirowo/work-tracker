@@ -18,7 +18,7 @@ import { TR, LANG_LOCALE, applyLanguage } from './translations.js';
 import { calcWage as calcWageCore } from './calc.js';
 import { DEFAULT_PROFILE, isUsableProfile } from './profile.js';
 import { pad, mkds, pd, dowOf, isSun, isSat, getMonday } from './core/dates.js';
-import { entryHours, hasWorkedBy, splitHolidayLogs } from './domain/log-entries.js';
+import { entryHours, isWorked, hasWorkedBy, splitHolidayLogs } from './domain/log-entries.js';
 import { shiftForIn, allAnchorsSame } from './domain/shift-pattern.js';
 import { calcWageIn, liveGrossIn, autoEffIn } from './domain/earnings.js';
 import { govCacheSnapshot, translateHolidayName } from './data/holidays.js';
@@ -128,7 +128,7 @@ export function monthsWithData() {
   const today = todayStr();
   const set = new Set();
 
-  const logDates = Object.keys(logs).sort();
+  const logDates = Object.keys(logs).filter(ds=>isWorked(logs[ds]) || logs[ds].holCreditOverride).sort();
   const earliestLogDate = logDates[0] || null;
 
   logDates.forEach(ds => {
@@ -165,7 +165,7 @@ export function buildRows(fromYM, toYM, lang = getLang()) {
   // holiday that happened before someone ever started tracking would still
   // show up as "earned" — e.g. starting on Jan 10 shouldn't auto-credit
   // Jan 1 just because it's a holiday that falls in the same month.
-  const earliestLogDate = Object.keys(logs).sort()[0] || null;
+  const earliestLogDate = Object.keys(logs).filter(ds=>isWorked(logs[ds])).sort()[0] || null;
   const startedBy = ds => earliestLogDate !== null && ds >= earliestLogDate;
 
   // Capability env binding THIS module's reads for the shared credit rules
@@ -205,11 +205,12 @@ export function buildRows(fromYM, toYM, lang = getLang()) {
 
       let regHrs = 0, otHrs = 0, gross = 0, net = 0, eff = 0, type = '', autoCredit = false;
 
-      if (log) {
+      if (isWorked(log) || (isHol && log?.holCreditOverride !== undefined)) {
         const eh = entryHours(log);
         regHrs = eh.reg; otHrs = eh.ot;
         const c = calcWageIn(env, ds, regHrs, otHrs, wage, log.shiftOverride, log.holCreditOverride, logs);
         gross = c.gross; net = c.net; eff = c.eff;
+        autoCredit = !isWorked(log);
       } else if (isHol && !isSat(ds) && holCredit && startedBy(ds)) {
         // Saturday holidays are excluded — they follow the 50% Saturday pay
         // rule. Credit math = the app's own display rule (domain/earnings.js).
@@ -221,7 +222,7 @@ export function buildRows(fromYM, toYM, lang = getLang()) {
         if (gross > 0) { net = applyTax(gross); eff = autoEffIn(env, ds, logs); autoCredit = true; }
       }
 
-      if (net === 0 && !log) continue; // skip days with no earnings and no log entry
+      if (net === 0 && !isWorked(log)) continue; // skip days with no earnings and no log entry
 
       // Full shift name ("Day Shift" / "Night Shift" / "Double Shift").
       // Omitted for day/night when the user works a single fixed shift (it would

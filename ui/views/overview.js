@@ -1,4 +1,5 @@
-import { numberLocale, comparisonHTML, compactHours } from '../dom.js';
+import { targetFor, arabicWonLabel } from '../../domain/salary-target.js';
+import { won, numberLocale, comparisonHTML, compactHours } from '../dom.js';
 import { LANG_LOCALE } from '../../translations.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // ui/views/overview.js — the Overview tab (Phase 8d).
@@ -17,7 +18,7 @@ import { LANG_LOCALE } from '../../translations.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { pad, mkds, pd } from '../../core/dates.js';
-import { entryHours, isZeroDay } from '../../domain/log-entries.js';
+import { entryHours, isWorked, isDayOff } from '../../domain/log-entries.js';
 import { computeOverviewData } from '../../domain/projections.js';
 
 // Bound from ctx on each render/wire:
@@ -39,16 +40,30 @@ export function overviewMonthDay(date, lang){
 }
 
 // Only abbreviate ticks when the shorter label preserves their exact value.
-export function wonTick(value, translate){
-  if(Math.abs(value)>=1e6 && value%1000===0) return '₩'+(value/1e6)+translate('millionSuffix');
-  if(Math.abs(value)>=1000 && Math.abs(value)<1e6 && value%1===0) return '₩'+(value/1000)+translate('thousandSuffix');
-  return '₩'+value.toLocaleString('en-US',{maximumFractionDigits:10});
+export function wonTick(value, translate, lang){
+  if(lang==='ar'){
+    const power = Math.abs(value)>=1e6 && value%1000===0 ? 6
+      : Math.abs(value)>=1000 && Math.abs(value)<1e6 && value%1===0 ? 3 : 0;
+    // The canvas is LTR. Keep the entire Arabic label in one RTL run.
+    return '\u2067'+arabicWonLabel((value/10**power).toLocaleString('en-US',{maximumFractionDigits:10}),power)+'\u2069';
+  }
+  if(lang==='ko'){
+    for(const [unit, label] of [[1e8,'억'],[1e4,'만'],[1e3,'천']]){
+      if(Math.abs(value)>=unit && value%(unit/100)===0) return (value/unit)+label+'원';
+    }
+    return won(value,lang);
+  }
+  const tickNumber=n=>lang==='fr'?n.toLocaleString('fr-FR',{maximumFractionDigits:10}):String(n);
+  if(Math.abs(value)>=1e6 && value%1000===0) return '₩'+tickNumber(value/1e6)+translate('millionSuffix');
+  if(Math.abs(value)>=1000 && Math.abs(value)<1e6 && value%1===0) return '₩'+tickNumber(value/1000)+translate('thousandSuffix');
+  return '₩'+value.toLocaleString(lang==='fr'?'fr-FR':'en-US',{maximumFractionDigits:10});
 }
 
 function remainingHoursLabel(hours){
   if(hours===0)return t('targetReached');
   if(hours===null)return t('ovRemainingHours')+' —';
-  const count=S.lang==='ar'?hours:t('ovHourCount',hours);
+  if(S.lang==='ar')return t('ovRemainingCount',hours);
+  const count=t('ovHourCount',hours);
   return '≈ '+t('ovRemainingCount',count);
 }
 
@@ -75,14 +90,14 @@ export function buildOverview(ctx){
   bind(ctx);
   const logs=getLogs(),todayStr=today();
   // A plan for a later month alone cannot populate this month's forecast.
-  if(!Object.keys(logs).some(ds=>ds.slice(0,7)<=todayStr.slice(0,7))) return buildOverviewEmpty();
+  if(!Object.entries(logs).some(([ds,log])=>ds.slice(0,7)<=todayStr.slice(0,7) && (isWorked(log) || log.holCreditOverride))) return buildOverviewEmpty();
 
   // ── Aggregation + projection math — domain/projections.js (Phase 8c) ──────
   // The per-month aggregation, six-bucket projection, best-month/top-day and
   // stat-card derivations are computed by the domain layer; this view renders
   // the returned object. The S.chartRange clamp stays HERE — the compute layer
   // must not mutate S.
-  const D=computeOverviewData(env,{nowDate:new Date(),todayStr,targetSalary:S.targetSalary});
+  const D=computeOverviewData(env,{nowDate:new Date(),todayStr,targetSalary:targetFor(S,todayStr.slice(0,7))});
   const {monthData,curYM,curData,scheduledBaseNet,scheduledOvertimeNet,projection,projectionLow,projectionHigh,
     bestMonthYM,soleBestMonth,allTimeTopDay,target,earned,hoursToTarget,hrsWorked,salaryRemaining,salaryProgress,
     avgSalary,avgMonthlyHours,salaryMonthCount,bestMonthDeltaPct,runnerUpYM,bestMonthHrs,
@@ -109,11 +124,11 @@ export function buildOverview(ctx){
   // Clamp stored range if it's no longer valid for this data set
   if(!rangeOpts.find(o=>o.k===S.chartRange)) S.chartRange=rangeOpts[rangeOpts.length-1].k;
 
-  // ── Recent Shifts (last 5 logged entries) ────────────────────────────────
+  // Recent Shifts — the stacked layout hides the sixth entry.
   const allLogEntries=Object.entries(logs)
-    .filter(([ds])=>ds<=todayStr)
+    .filter(([ds,log])=>ds<=todayStr && isWorked(log))
     .sort((a,b)=>b[0].localeCompare(a[0]))
-    .slice(0,5);
+    .slice(0,6);
   const dn=t('dn');
   const recentHTML=allLogEntries.length?allLogEntries.map(([ds,l])=>{
     const sh=(l.shiftOverride)||shiftFor(ds);
@@ -126,12 +141,12 @@ export function buildOverview(ctx){
     return`<div class="rs-item">
       <div class="rs-left">
         ${isToday?`<span class="rs-today-badge">${t('todayBadge')}</span>`:''}
-        <span class="rs-date">${overviewMonthDay(pd(ds),S.lang)}</span>
+        <span class="rs-date">${S.lang==='ar' && ds.slice(0,4)!==todayStr.slice(0,4)?overviewDate(pd(ds),S.lang):overviewMonthDay(pd(ds),S.lang)}</span>
         <span class="rs-shift ${shCls}">${shLabel}</span>
       </div>
       <div class="rs-right">
         <span class="rs-hrs">${compactHours(totalH>0?totalH:0,t('hoursUnit'),S.lang)}</span>
-        <span class="rs-pay">₩${net.toLocaleString(numberLocale())}</span>
+        <span class="rs-pay">${won(net)}</span>
         <span class="rs-chevron"><i class="fa-solid fa-chevron-right"></i></span>
       </div>
     </div>`;
@@ -182,6 +197,7 @@ export function buildOverview(ctx){
   // matched to each card's CSS entrance delay so a value starts counting just
   // as its card lands — the dashboard assembles itself from live data instead
   // of numbers popping in fully formed.
+  const money = S.lang==='ko' ? {suf:'원'} : {pre:'₩'};
   function ovNum(key,value,o){
     o=o||{};
     const dp=o.dp||0,pre=o.pre||'',suf=o.suf||'';
@@ -202,7 +218,7 @@ export function buildOverview(ctx){
       <!-- Left: KPI summary -->
       <div class="ov-proj-kpi">
         <div class="ov-proj-kpi-header">${t('ovEstTotal')} <span class="ov-proj-period">• ${fmtYM(curYM)}</span></div>
-        <div class="ov-proj-value">${ovNum('proj',projection,{pre:'₩',delay:140})}</div>
+        <div class="ov-proj-value">${ovNum('proj',projection,{...money,delay:140})}</div>
         ${(()=>{
           const prevIdx=chartMonths.indexOf(curYM)-1;
           const prevNet=prevIdx>=0?monthData[chartMonths[prevIdx]].net:0;
@@ -219,14 +235,14 @@ export function buildOverview(ctx){
             <div class="ov-proj-stat-icon ov-proj-stat-icon--base"><i class="fa-solid fa-shield-halved"></i></div>
             <div class="ov-proj-stat-body">
               <div class="ov-proj-stat-label">${t('ovBaseEarnings')}</div>
-              <div class="ov-proj-stat-val">${ovNum('base',scheduledBaseNet,{pre:'₩',delay:300})}</div>
+              <div class="ov-proj-stat-val">${ovNum('base',scheduledBaseNet,{...money,delay:300})}</div>
             </div>
           </div>
           <div class="ov-proj-stat">
             <div class="ov-proj-stat-icon ov-proj-stat-icon--ot"><i class="fa-solid fa-gem"></i></div>
             <div class="ov-proj-stat-body">
               <div class="ov-proj-stat-label">${t('ovOvertimeDesc')}</div>
-              <div class="ov-proj-stat-val">${ovNum('ot',scheduledOvertimeNet,{pre:'₩',delay:370})}</div>
+              <div class="ov-proj-stat-val">${ovNum('ot',scheduledOvertimeNet,{...money,delay:370})}</div>
             </div>
           </div>
         </div>
@@ -256,7 +272,7 @@ export function buildOverview(ctx){
             <span class="ov-stat4-header-sub">${fmtYM(curYM)}</span>
           </div>
         </div>
-        <div class="ov-stat4-val ov-stat4-val--blue">₩${target.toLocaleString(numberLocale())}</div>
+        <div class="ov-stat4-val ov-stat4-val--blue">${won(target)}</div>
         <div class="ov-stat4-bar-wrap">
           <div class="ov-stat4-bar-track">
             <div class="ov-stat4-bar-fill ov-stat4-bar-fill--blue" data-ov-bar="salary" data-t="${salaryProgress}" data-delay="320" style="width:${salaryProgress}%"></div>
@@ -269,7 +285,7 @@ export function buildOverview(ctx){
         </div>
       </div>
 
-      ${salaryCard(avgSalary===null?null:ovNum('salary',avgSalary,{pre:'₩',delay:330}),salaryMonthCount,
+      ${salaryCard(avgSalary===null?null:ovNum('salary',avgSalary,{...money,delay:330}),salaryMonthCount,
         avgMonthlyHours===null?null:fmtHrs(avgMonthlyHours))}
 
       <!-- Best Month -->
@@ -281,7 +297,7 @@ export function buildOverview(ctx){
             <span class="ov-stat4-header-sub">${bestMonthYM?fmtYM(bestMonthYM):'–'}</span>
           </div>
         </div>
-        <div class="ov-stat4-val ov-stat4-val--gold">${bestMonthYM?ovNum('bestm',monthData[bestMonthYM].net,{pre:'₩',delay:400}):'–'}</div>
+        <div class="ov-stat4-val ov-stat4-val--gold">${bestMonthYM?ovNum('bestm',monthData[bestMonthYM].net,{...money,delay:400}):'–'}</div>
         ${bestMonthYM?`<div class="ov-stat4-foot ov-stat4-foot--stack">
           ${bestMonthHrs!=null?`<div class="ov-stat4-secondary">${t('ovHourCount',fmtHrs(bestMonthHrs))}</div>`:''}
           ${
@@ -301,7 +317,7 @@ export function buildOverview(ctx){
             <span class="ov-stat4-header-sub">${allTimeTopDay?overviewDate(pd(allTimeTopDay.ds),S.lang):'–'}</span>
           </div>
         </div>
-        <div class="ov-stat4-val ov-stat4-val--teal">${allTimeTopDay?ovNum('bestd',allTimeTopDay.net,{pre:'₩',delay:470}):'–'}</div>
+        <div class="ov-stat4-val ov-stat4-val--teal">${allTimeTopDay?ovNum('bestd',allTimeTopDay.net,{...money,delay:470}):'–'}</div>
         ${allTimeTopDay?`<div class="ov-stat4-foot ov-stat4-foot--stack">
           ${bestDayHrs!=null?`<div class="ov-stat4-secondary">${t('ovHourCount',bestDayHrs)}</div>`:''}
           ${bestDayAbovePct!=null?deltaChip(bestDayAbovePct,t('ovAboveAvg')):''}
@@ -334,7 +350,7 @@ export function buildOverview(ctx){
           </div>
           <div class="ov-breakdown-stat">
             <span class="ov-breakdown-stat-label">${t('earnedSoFar')}</span>
-            <span class="ov-breakdown-stat-val">₩${earned.toLocaleString(numberLocale())}</span>
+            <span class="ov-breakdown-stat-val">${won(earned)}</span>
           </div>
           <div class="ov-breakdown-stat">
             <span class="ov-breakdown-stat-label">${t('daysWorkedLabel')}</span>
@@ -342,7 +358,7 @@ export function buildOverview(ctx){
           </div>
           <div class="ov-breakdown-stat">
             <span class="ov-breakdown-stat-label">${t('salaryRemaining')}</span>
-            <span class="ov-breakdown-stat-val ov-breakdown-stat-val--blue">${ovNum('frem',salaryRemaining,{pre:'₩',delay:700})}</span>
+            <span class="ov-breakdown-stat-val ov-breakdown-stat-val--blue">${ovNum('frem',salaryRemaining,{...money,delay:700})}</span>
           </div>
         </div>
       </div>
@@ -398,6 +414,7 @@ function buildOverviewEmpty(){
     {off:3,sh:'day',h:8.5},
     {off:5,sh:'double',h:16},
     {off:6,sh:'night',h:9},
+    {off:7,sh:'day',h:8},
   ];
   const recentHTML=sampleShifts.map(s=>{
     const d=pd(today()); d.setDate(d.getDate()-s.off);
@@ -912,7 +929,7 @@ async function renderTrendChart(){
             display:true, position:'left',
             grid:{ color:gridColor, drawBorder:false },
             border:{ display:false, dash:[3,3] },
-            ticks:{ color:labelColor, font:{ size:10, weight:'500' }, maxTicksLimit:5, callback: v=>wonTick(v,t) },
+            ticks:{ color:labelColor, font:{ size:10, weight:'500' }, maxTicksLimit:5, callback: v=>wonTick(v,t,S.lang) },
             min:0,
             suggestedMax: realVal>0 ? realVal*1.5 : 100000,
           }
@@ -933,6 +950,7 @@ async function renderTrendChart(){
   const showYear = years.size > 1;
   const labels = months.map(ym=>{
     const [y,m] = ym.split('-');
+    if(showYear && S.lang==='ar')return overviewDate(pd(ym+'-01'),S.lang,false);
     return showYear ? `${mnames[parseInt(m)-1]} '${y.slice(2)}` : mnames[parseInt(m)-1];
   });
 
@@ -1009,7 +1027,7 @@ async function renderTrendChart(){
           cornerRadius:10,
           displayColors:false,
           callbacks:{
-            label: ctx=>'₩'+ctx.parsed.y.toLocaleString(numberLocale()),
+            label: ctx=>won(ctx.parsed.y),
           }
         },
       },
@@ -1028,7 +1046,7 @@ async function renderTrendChart(){
             color:labelColor,
             font:{ size:10, weight:'500' },
             maxTicksLimit:5,
-            callback: v=>wonTick(v,t),
+            callback: v=>wonTick(v,t,S.lang),
           },
           beginAtZero:false,
         }
@@ -1061,8 +1079,8 @@ async function renderMonthBarChart(){
     if(ds>todayStr) break;
     const g=autoGross(ds,logs);
     const entry=logs[ds];
-    const off=!entry||isZeroDay(entry);
-    if(g>0||(entry&&off)){
+    const off=!isWorked(entry);
+    if(g>0||isDayOff(entry)){
       // Holidays take precedence over both worked shifts and automatic credits.
       const kind=env.isHol(ds)?'holiday':off?'off':entry.shiftOverride||shiftFor(ds);
       bars.push({day:d, value:applyTax(g), kind});
@@ -1183,7 +1201,7 @@ async function renderMonthBarChart(){
           callbacks:{
             // Keep tooltips for bars whose axis label was skipped.
             title: items => dates[items[0].dataIndex] || '',
-            label: ctx=>'₩'+ctx.parsed.y.toLocaleString(numberLocale()),
+            label: ctx=>won(ctx.parsed.y),
           }
         }
       },
@@ -1211,7 +1229,7 @@ async function renderMonthBarChart(){
             color:labelColor,
             font:{size:10,weight:'500'},
             maxTicksLimit:4,
-            callback: v=>wonTick(v,t),
+            callback: v=>wonTick(v,t,S.lang),
           },
           beginAtZero:true,
         }

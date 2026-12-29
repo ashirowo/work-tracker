@@ -1,3 +1,4 @@
+import { openMonthTarget } from './ui/target-editor.js';
 import { DEFAULT_SALARY_TARGET } from './domain/salary-target.js';
 import { accountStorage } from './core/account-storage.js';
 import { scheduleSync, currentAccount,
@@ -9,7 +10,7 @@ import { DEFAULT_PROFILE, isUsableProfile } from './profile.js';
 import { needsNightSchedule } from './profile-v2.js';
 import { showSnackbar } from './ui/snackbar.js';
 import { pad, mkds, pd, dowOf, isSun, isSat, getMonday } from './core/dates.js';
-import { isZeroDay, splitHolidayLogs } from './domain/log-entries.js';
+import { splitHolidayLogs } from './domain/log-entries.js';
 import { shiftForIn, applyAnchor, recentAnchorsFixedDay } from './domain/shift-pattern.js';
 import { normalizeWages, wageForIn, schedule2027, increase2027 } from './domain/wage-history.js';
 import { DEFAULT_INSURANCE, careRateOfGross as careRateOf, insuranceRate as insRateOf, applyDeductionRate } from './domain/deductions.js';
@@ -59,6 +60,8 @@ function refreshSyncedData(){
   S.theme = ld('wt4_theme','dark');
   S.taxRate = ld('wt4_tax_rate',DEFAULT_TAX);
   S.holAuto = ld('wt4_hol_auto',true);
+  S.targetDefaults = ld('wt4_target_defaults',{});
+  S.monthlyTargets = ld('wt4_monthly_targets',{});
   S.targetSalary = ld('wt4_target_salary',DEFAULT_SALARY_TARGET);
   render();
 }
@@ -191,7 +194,7 @@ function toggleShift(ws){
   setShiftFromWeek(ws, shiftFor(ws)==='day'?'night':'day');
 }
 
-// ── Sunday auto-credit: all Mon–Fri of that week must be logged ──────────────
+// ── Sunday auto-credit: work required on each non-holiday weekday ──────────────
 // (rule lives in domain/earnings.js, Phase 4)
 function allWeekdaysLogged(s){ return allWeekdaysLoggedIn(APP_ENV, s); }
 
@@ -255,6 +258,8 @@ let S={
   // onboarding/onboarding.js). Reached only when no preference is stored yet.
   lang:normLang(ld('wt4_lang','ko')),theme:ld('wt4_theme','dark'),holAuto:ld('wt4_hol_auto',true),
   taxRate:ld('wt4_tax_rate',DEFAULT_TAX),
+  targetDefaults:ld('wt4_target_defaults',{}),
+  monthlyTargets:ld('wt4_monthly_targets',{}),
   targetSalary:ld('wt4_target_salary',DEFAULT_SALARY_TARGET),
   tab:'calendar',calY:new Date().getFullYear(),calM:new Date().getMonth(),
   modal:null,
@@ -351,7 +356,7 @@ function refreshStats(){
 function calendarCtx(){
   return { S, t, render, today, getLogs, saveLogs, getShifts, saveShifts, shiftFor,
            toggleShift, isHol, holName, getProfile, allWeekdaysLogged, defaultLogFor,
-           buildQuickLogEntry, autoEff, ensureHolidays, HOLIDAYS,
+           buildQuickLogEntry, autoEff, env:APP_ENV, ensureHolidays, HOLIDAYS,
            showUndoToast, openDayModal, refreshStats };
 }
 // The Overview view's surface. `env` is APP_ENV — the earnings
@@ -447,7 +452,8 @@ function wageNotice(){
     accountStorage.removeItem('wt4_wage_notice_2027');
     return '';
   }
-  const rate='<bdi>₩'+increase2027.amount.toLocaleString(LANG_LOCALE[S.lang])+'</bdi>';
+  const amount=increase2027.amount.toLocaleString(LANG_LOCALE[S.lang]);
+  const rate='<bdi>'+(S.lang==='ko'?amount+'원':'₩'+amount)+'</bdi>';
   return `<aside class="wage-notice" role="status">
     <span class="quick-log-cta__ico" aria-hidden="true">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -676,11 +682,7 @@ function attachListeners(){
   // Reposition on viewport changes (labels can wrap/reflow) — attach once.
   if(!window._tabUnderlineResizeBound){
     window._tabUnderlineResizeBound=true;
-    let rt=0;
-    window.addEventListener('resize',()=>{
-      clearTimeout(rt);
-      rt=setTimeout(()=>positionTabUnderline(false),120);
-    });
+    window.addEventListener('resize',()=>positionTabUnderline(false));
   }
   // Re-measure once web fonts finish loading — attach once. The first placement
   // above runs before Inter swaps in, so the cells reflow slightly afterward and
@@ -699,6 +701,19 @@ function attachListeners(){
 }
 
 applyTheme();
+// The stats hero is replaced separately on calendar navigation.
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-edit-goal]');
+  if (!button) return;
+  openMonthTarget({ S, t, button, onSave(month, amount) {
+    if (amount === null) delete S.monthlyTargets[month];
+    else S.monthlyTargets[month] = amount;
+    sv('wt4_monthly_targets', S.monthlyTargets);
+    scheduleSync();
+    showSuccess('targetSalary');
+  }});
+});
+
 initHeader(headerCtx());   // bind the header module before the first render
 // Seed cache into HOLIDAYS synchronously (already done above), then render.
 // prefetchHolidays runs in the background and re-renders if new data arrives.

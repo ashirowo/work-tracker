@@ -1,5 +1,6 @@
-import { exceedsSalaryLimit, parseSalaryTarget, salaryGoal, salaryTargetLabel, MAX_SALARY_TARGET } from '../../domain/salary-target.js';
-import { numberLocale, monthDay } from '../dom.js';
+import { targetFields, bindTargetFields } from '../target-editor.js';
+import { defaultTargetFor, parseSalaryTarget, salaryGoal, salaryTargetLabel } from '../../domain/salary-target.js';
+import { won, numberLocale, monthDay } from '../dom.js';
 import { showSnackbar } from '../snackbar.js';
 import { accountStorage } from '../../core/account-storage.js';
 // ─────────────────────────────────────────────────────────────────────────────
@@ -49,8 +50,13 @@ const bind = ctx => ({ S, t, render, sv, scheduleSync, today,
 // Active UI language (settings-only; reads the bound S). Verbatim from app.js.
 function getLang(){return S?.lang||accountStorage.getItem('wt4_lang')||'ko';}
 
+function formatMonthRange(from,to,label){
+  if(from===to)return label(from);
+  return S.lang==='ar'?t('monthRange',label(from),label(to)):`${label(from)} – ${label(to)}`;
+}
+
 function targetLabel(value){
-  return salaryTargetLabel(value,numberLocale());
+  return salaryTargetLabel(value,LANG_LOCALE[S.lang]);
 }
 
 function earnedThisMonth(){
@@ -76,7 +82,7 @@ export function buildSettings(ctx){
   const currentWage=getWage();
 
   // ── Wage timeline rows (newest first) ────────────────────────────────────
-  const fmtWageDate=ds=>{const[y,m,d]=ds.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(LANG_LOCALE[S.lang]||'en-US',{month:'short',day:'2-digit',year:'numeric'});};
+  const fmtWageDate=ds=>{const[y,m,d]=ds.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(LANG_LOCALE[S.lang]||'en-US',{month:'short',day:S.lang==='ar'?'numeric':'2-digit',year:'numeric'});};
   // The "current" row is the entry active today (last one with date ≤ today),
   // matching wageFor()/getWage(). This may not be the newest row if a future-
   // dated wage change exists.
@@ -90,9 +96,11 @@ export function buildSettings(ctx){
         <div class="sw-dot${isCurrent?' sw-dot--active':''}"></div>
       </div>
       <div class="sw-row-glass">
-        <div class="sw-date">${fmtWageDate(w.date)}</div>
-        ${isCurrent?`<span class="sw-current-badge sw-current-badge--mobile-only">${t('wageBadgeCurrent')}</span>`:''}
-        <div class="sw-amount">₩${w.amount.toLocaleString(numberLocale())}</div>
+        <div class="sw-details">
+          <div class="sw-date">${fmtWageDate(w.date)}</div>
+          ${isCurrent?`<span class="sw-current-badge sw-current-badge--mobile-only">${t('wageBadgeCurrent')}</span>`:''}
+          <div class="sw-amount">${won(w.amount)}</div>
+        </div>
         <button class="sw-three-dot" data-wage-menu="${realIdx}" aria-label="${TR[S.lang].wageOptions || 'Options'}" title="${TR[S.lang].wageOptions || 'Edit or delete'}">
           <span></span><span></span><span></span>
         </button>
@@ -116,7 +124,7 @@ export function buildSettings(ctx){
   const taxDash=Math.round((Math.min(taxPct,100)/100)*trCirc);
 
   // ── Target ring + data ────────────────────────────────────────────────────
-  const {target:tgt,salaryProgress:tgtPct}=salaryGoal(earnedThisMonth(),S.targetSalary);
+  const {target:tgt,salaryProgress:tgtPct}=salaryGoal(earnedThisMonth(),defaultTargetFor(S,today().slice(0,7)));
   const targetText=targetLabel(tgt);
   const TG_R=46,TG_C=56,TG_SW=9;
   const tgCirc=2*Math.PI*TG_R;
@@ -129,7 +137,7 @@ export function buildSettings(ctx){
   <div class="s3-row">
 
     <!-- HOURLY WAGE -->
-    <div class="s3-card">
+    <div class="s3-card s3-wage-card">
       <div class="s3-eyebrow">
         <div class="s3-icon-badge s3-icon-badge--purple s3-icon-badge--lg">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
@@ -137,9 +145,9 @@ export function buildSettings(ctx){
         <span>${t('wageCardTitle').toUpperCase()}</span>
       </div>
       <div class="s3-sub-label">${t('wageCurrentLabel')}</div>
-      <div class="s3-big-val">₩${currentWage.toLocaleString(numberLocale())}<span class="s3-big-unit">${t('perHourUnit')}</span></div>
+      <div class="s3-big-val">${S.lang==='ar'?currentWage.toLocaleString('en-US'):won(currentWage)}<span class="s3-big-unit">${S.lang==='ar'?' '+t('hourlyWageUnit'):t('perHourUnit')}</span></div>
       <div class="s3-sub-label" style="margin-top:14px;margin-bottom:8px;">${t('wageHistoryLabel')}</div>
-      <div class="sw-timeline-scroll${wages.length>3?' sw-timeline-scroll--scrollable':''}"><div class="sw-timeline">${wageRows}</div></div>
+      <div class="sw-timeline-scroll${wages.length>3?' sw-timeline-scroll--scrollable':''}"><div class="sw-timeline${wages.some(w=>w.amount>=100000)?' sw-timeline--wide':''}">${wageRows}</div></div>
       <button class="sw-add-btn" id="show-wage-add-form">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         ${t('wageAddNew')}
@@ -152,14 +160,14 @@ export function buildSettings(ctx){
         <div class="s3-icon-badge s3-icon-badge--teal s3-icon-badge--lg">
           <i class="fa-solid fa-bullseye"></i>
         </div>
-        <span>${t('monthlyTarget').toUpperCase()}</span>
+        <span>${t('defaultTarget').toUpperCase()}</span>
       </div>
 
       <!-- Hero: label+number left, ring right — aligned on same baseline row -->
       <div class="s3-target-hero">
         <div class="s3-target-left">
           <div class="s3-sub-label" style="margin-bottom:6px;">${t('salaryTarget')}</div>
-          <div class="s3-target-val" id="tgt-display-val" dir="ltr" data-long="${targetText.length>7}">${targetText}</div>
+          <div class="s3-target-val" id="tgt-display-val" dir="${S.lang==='ar'?'rtl':'ltr'}" data-long="${targetText.length>7}">${targetText}</div>
         </div>
         <div class="s3-target-ring">
           <svg id="tgt-ring-svg" viewBox="0 0 ${TG_C*2} ${TG_C*2}" width="${TG_C*2}" height="${TG_C*2}" style="filter:drop-shadow(0 0 12px rgba(108,134,255,0.3))">
@@ -179,19 +187,8 @@ export function buildSettings(ctx){
         </div>
       </div>
 
-      <!-- Quick presets: 3 in a row -->
-      <div class="s3-sub-label s3-presets-label">${t('monthlyTargetPresets')}</div>
-      <div class="s3-pill-grid s3-pill-grid--3">
-        ${[2500000,3000000,3500000].map(amount=>`<button class="s3-pill${tgt===amount?' s3-pill--active':''}" data-target-preset="${amount}">₩${amount/1e6}M</button>`).join('')}
-      </div>
-
-      <label class="s3-sub-label" for="target-salary-in">${t('monthlyTargetSub')}</label>
-      <div class="s3-custom-row--full s3-custom-row" style="margin-bottom:10px;">
-        <input class="s3-inp s3-inp--full" id="target-salary-in" type="text" dir="ltr" required value="${tgt.toLocaleString('en-US')}" aria-label="${t('monthlyTargetCustom')}" placeholder="${t('monthlyTargetCustom')}">
-        <span class="s3-inp-unit">₩</span>
-      </div>
-
-      <button class="s3-full-btn" id="save-target-salary">${t('monthlyTargetSave')}</button>
+      ${targetFields(t,tgt,'target-salary-in',LANG_LOCALE[S.lang])}
+      <button class="s3-full-btn" data-save-goal id="save-target-salary">${t('monthlyTargetSave')}</button>
     </div>
 
     <!-- INCOME TAX RATE -->
@@ -390,7 +387,7 @@ export function buildSettings(ctx){
             </div>
             <div class="s3-hol-upc-info">
               <div class="s3-hol-upc-name">${name}</div>
-              <div class="s3-hol-upc-date">${dow}${S.lang==='ar'?'،':','} ${monthDay(mo, d.getDate())}</div>
+              <div class="s3-hol-upc-date">${dow}${S.lang==='ar'?'،':','} ${monthDay(mo, d.getDate())}${S.lang==='ar' && ds.slice(0,4)!==today().slice(0,4)?' '+d.getFullYear():''}</div>
             </div>
             <div class="s3-hol-upc-right">
               
@@ -638,7 +635,7 @@ function buildExportCardInline(){
   const chevSVG=`<svg class="asm-sort-chevron" width="10" height="6" viewBox="0 0 10 6" fill="none"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const checkSVG=`<svg class="asm-sort-check" width="12" height="9" viewBox="0 0 12 9" fill="none"><path d="M1 4l3.5 3.5L11 1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-  const rangeDisplayLabel=defaultFrom===defaultTo?optLabel(defaultFrom):`${optLabel(defaultFrom)} – ${optLabel(defaultTo)}`;
+  const rangeDisplayLabel=formatMonthRange(defaultFrom,defaultTo,optLabel);
 
   const thisYearFrom=`${now.getFullYear()}-01`;
   const thisYearTo  =`${now.getFullYear()}-12`;
@@ -664,8 +661,7 @@ function buildExportCardInline(){
   function presetSub(p){
     if(p.key==='allTime') return t('expPresetSubAllTime');
     if(p.key==='custom')  return t('expPresetSubCustom');
-    if(p.from===p.to)     return optLabel(p.from);
-    return`${optLabel(p.from)} – ${optLabel(p.to)}`;
+    return formatMonthRange(p.from,p.to,optLabel);
   }
 
   function monthItems(selectedYM){
@@ -959,11 +955,11 @@ export function wireSettings(ctx){
       document.body.appendChild(menu);
       requestAnimationFrame(()=>{
         const btnR=btn.getBoundingClientRect();
-        const menuW=130;
-        const menuH=menu.getBoundingClientRect().height;
+        const {width:menuW,height:menuH}=menu.getBoundingClientRect();
         const spaceBelow=window.innerHeight-btnR.bottom;
         const top=spaceBelow>=menuH+6?btnR.bottom+4:btnR.top-menuH-4;
-        const left=Math.min(btnR.right-menuW,window.innerWidth-menuW-8);
+        const anchor=document.documentElement.dir==='rtl'?btnR.left:btnR.right-menuW;
+        const left=Math.min(anchor,window.innerWidth-menuW-8);
         menu.style.top=top+'px';
         menu.style.left=Math.max(8,left)+'px';
       });
@@ -1265,7 +1261,7 @@ export function wireSettings(ctx){
       requestAnimationFrame(animateStatsHero);
     }
     const amount=parseSalaryTarget(document.getElementById('target-salary-in')?.value || '');
-    animateTargetRing(amount || S.targetSalary);
+    animateTargetRing(amount || defaultTargetFor(S,today().slice(0,7)));
   }
 
   // ── Salary target ring animation (mirrors tax ring pattern) ──────────────────
@@ -1287,82 +1283,12 @@ export function wireSettings(ctx){
       disp.dataset.long=String(disp.textContent.length>7);
     }
   }
-  function previewTargetSalary(v){
-    animateTargetRing(v);
-    document.querySelectorAll('[data-target-preset]').forEach(b=>{
-      b.classList.toggle('s3-pill--active', parseInt(b.dataset.targetPreset)===v);
-    });
-  }
-  const rangeMessage=t('monthlyTargetRange')+' ₩1 – ₩'+MAX_SALARY_TARGET.toLocaleString('en-US');
-  const saveTargetBtn=document.getElementById('save-target-salary');
-  if(saveTargetBtn)saveTargetBtn.addEventListener('click',()=>{
-    const inp=document.getElementById('target-salary-in');
-    if(!inp)return;
-    const v=parseSalaryTarget(inp.value);
-    if(!v){
-      inp.setCustomValidity(rangeMessage);
-      inp.reportValidity();
-      return;
-    }
-    S.targetSalary=v;sv('wt4_target_salary',v);scheduleSync();showSuccess('targetSalary');
+  bindTargetFields(document.querySelector('.s3-salary-card'),t,animateTargetRing,v=>{
+    S.targetDefaults[today().slice(0,7)]=v;
+    sv('wt4_target_defaults',S.targetDefaults);
+    scheduleSync();
+    showSuccess('targetSalary');
   });
-  // Salary target presets — preview ring immediately on click
-  document.querySelectorAll('[data-target-preset]').forEach(btn=>{
-    btn.addEventListener('click',()=>{
-      const v=parseInt(btn.dataset.targetPreset);
-      const inp=document.getElementById('target-salary-in');
-      if(inp){inp.value=v.toLocaleString('en-US');inp.setCustomValidity('');}
-      previewTargetSalary(v);
-    });
-  });
-  // Custom input — preview ring live as user types
-  const targetInp=document.getElementById('target-salary-in');
-  if(targetInp){
-    // Skip a grouping comma when deleting so the adjacent digit is removed.
-    targetInp.addEventListener('beforeinput',e=>{
-      const i=targetInp.selectionStart;
-      if(i!==targetInp.selectionEnd || !/^\d{1,3}(,\d{3})+$/.test(targetInp.value))return;
-      if(e.inputType==='deleteContentBackward' && targetInp.value[i-1]===',')
-        targetInp.setSelectionRange(i-1,i-1);
-      if(e.inputType==='deleteContentForward' && targetInp.value[i]===',')
-        targetInp.setSelectionRange(i+1,i+1);
-    });
-    let decimalComma=false;
-    function updateSalaryInput(e){
-      if(e.isComposing)return;
-      targetInp.setCustomValidity('');
-      // Remove auto-inserted separators before interpreting a typed suffix (9900m).
-      if(/^[mb]$/i.test(e.data) && /^\d{1,3}(,\d{3})+[mb]$/i.test(targetInp.value)){
-        targetInp.value=targetInp.value.replaceAll(',','');
-      }
-      const text=targetInp.value;
-      // Preserve decimal shorthand such as 3.5m while it is being entered.
-      decimalComma=(decimalComma || e.data===',') && /^\d{1,3},\d{0,2}$/.test(text);
-      if(text.length<=32 && /^[0-9,]+$/.test(text) && !decimalComma){
-        const caret=targetInp.selectionStart;
-        const digitsBefore=text.slice(0,caret).replaceAll(',','').length;
-        const grouped=text.replaceAll(',','').replace(/\B(?=(\d{3})+(?!\d))/g,',');
-        if(grouped!==text){
-          targetInp.value=grouped;
-          let pos=0, digits=0;
-          while(pos<grouped.length && digits<digitsBefore){
-            if(grouped[pos++]!==',')digits++;
-          }
-          targetInp.setSelectionRange(pos,pos);
-        }
-      }
-      // Keep the field, preview and saved value in sync even on paste or IME input.
-      if(exceedsSalaryLimit(targetInp.value)){
-        targetInp.value=MAX_SALARY_TARGET.toLocaleString('en-US');
-        decimalComma=false;
-      }
-      const v=parseSalaryTarget(targetInp.value);
-      if(v)previewTargetSalary(v);
-      else if(targetInp.value.trim())targetInp.setCustomValidity(rangeMessage);
-    }
-    targetInp.addEventListener('input',updateSalaryInput);
-    targetInp.addEventListener('compositionend',updateSalaryInput);
-  }
   document.getElementById('hol-view-all-btn')?.addEventListener('click', () => {
     openAllHolidays();
   });
@@ -1511,7 +1437,7 @@ export function wireSettings(ctx){
     function refreshDrLabel(){
       const el=card.querySelector('#sexp-dr-label');
       if(!el)return;
-      el.textContent=_from===_to?ymLabel(_from):`${ymLabel(_from)} – ${ymLabel(_to)}`;
+      el.textContent=formatMonthRange(_from,_to,ymLabel);
     }
 
     // ── Live summary chips refresh ─────────────────────────────────────────────────────────

@@ -10,10 +10,10 @@
 // members bind to module lets on each open (one modal at a time).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { animateModalClose, numberLocale, monthDay } from '../dom.js';
+import { animateModalClose, won, monthDay, compactHours } from '../dom.js';
 import { attachSheetGestures } from '../motion.js';
 import { TR } from '../../translations.js';
-import { entryHours } from '../../domain/log-entries.js';
+import { entryHours, isWorked } from '../../domain/log-entries.js';
 
 // Persisted view state (survives the day-log round trip via _returnToAllShifts).
 let _allShiftsSort   = 'date-desc';
@@ -33,7 +33,7 @@ function _asmComputeData() {
   const mn       = t('mn');
 
   let allEntries = Object.entries(logs)
-    .filter(([ds]) => ds <= todayStr)
+    .filter(([ds, log]) => ds <= todayStr && isWorked(log))
     .map(([ds, l]) => {
       const sh     = l.shiftOverride || shiftFor(ds);
       const { reg, ot } = entryHours(l);
@@ -73,15 +73,15 @@ function _asmRowsHTML({ pageItems, todayStr, mn }) {
                         `<i class="fa-solid fa-sun"></i><span class="rs-shift-text"> ${t('dayShift')}</span>`;
     const shCls = sh === 'double' ? 'rs-shift--double' : sh === 'night' ? 'rs-shift--night' : 'rs-shift--day';
     const isToday = ds === todayStr;
-    const dateLabel = `${monthDay(mn[parseInt(ds.slice(5,7))-1], parseInt(ds.slice(8,10)))}${S.lang==='ar'?'':','} ${ds.slice(0,4)}`;
+    const dateLabel = `${monthDay(mn[parseInt(ds.slice(5,7))-1], parseInt(ds.slice(8,10)))}${['ar','fr'].includes(S.lang)?'':','} ${ds.slice(0,4)}`;
     return `<div class="asm-row" data-date="${ds}">
       <div class="asm-row-left">
         ${isToday ? `<span class="rs-today-badge">${t('todayBadge')}</span>` : ''}
         <span class="asm-row-date">${dateLabel}</span>
         <span class="rs-shift ${shCls}">${shLabel}</span>
       </div>
-      <span class="asm-row-hrs">${totalH > 0 ? totalH + t('hoursUnit') : '0' + t('hoursUnit')}</span>
-      <span class="asm-row-pay">₩${net.toLocaleString(numberLocale())}</span>
+      <span class="asm-row-hrs">${compactHours(totalH>0?totalH:0,t('hoursUnit'),S.lang)}</span>
+      <span class="asm-row-pay">${won(net)}</span>
       <span class="asm-row-chevron"><i class="fa-solid fa-chevron-right"></i></span>
     </div>`;
   }).join('');

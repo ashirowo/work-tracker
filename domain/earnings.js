@@ -16,13 +16,24 @@
 //    is a product decision — do not slip it into a refactor.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { calcWage as calcWageCore, calcDay as calcDayCore, classifyDay as classifyDayCore } from '../calc.js';
+import { renderNotes, calcWage as calcWageCore, calcDay as calcDayCore, classifyDay as classifyDayCore } from '../calc.js';
 import { pd, mkds, getMonday, isSun, isSat } from '../core/dates.js';
-import { entryHours, hasWorkedBy, isPreservedCredit } from './log-entries.js';
+import { entryHours, isWorked, isDayOff, hasWorkedBy, isPreservedCredit } from './log-entries.js';
+
+// An unworked Sunday uses the same automatic credit with or without a log.
+function sundayHours(env, ds, logs){
+  return weekdaysCovered(env, ds, logs ?? env.getLogs(), ds > env.todayStr()) ? 8 : 0;
+}
 
 // The calc.js engine call with the env packaged into its ctx (the adapter
 // formerly in app.js).
 export function calcWageIn(env, dateStr, regHrs, otHrs, wage, shiftOverride, holCreditOverride, logs){
+  if(isSun(dateStr) && !env.isHol(dateStr) && !regHrs && !otHrs && shiftOverride !== 'double'){
+    const eff=sundayHours(env,dateStr,logs);
+    const gross=Math.round(eff*wage);
+    const segments=eff ? [{kind:'credit',creditClass:'restday',hours:eff,worked:false}] : [];
+    return {gross,net:env.applyTax(gross),eff,segments,notes:renderNotes(env.tr(),segments)};
+  }
   // A worked holiday can itself be the first shift. A note alone cannot.
   if(holCreditOverride === undefined && env.isHol(dateStr) && !regHrs && !otHrs
       && shiftOverride !== 'double' && !hasWorkedBy(logs ?? env.getLogs(), dateStr)){
@@ -34,17 +45,23 @@ export function calcWageIn(env, dateStr, regHrs, otHrs, wage, shiftOverride, hol
   );
 }
 
-// Sunday auto-credit gate: all Mon–Fri of that week logged (or holidays).
-export function allWeekdaysLoggedIn(env, s){
-  const logs = env.getLogs();
+// Sunday auto-credit gate: all Mon–Fri of that week worked (or holidays).
+export function allWeekdaysLoggedIn(env, s, logs = env.getLogs()){
+  return weekdaysCovered(env,s,logs,false);
+}
+
+function weekdaysCovered(env,s,logs,includePlans){
+  const today=env.todayStr();
   const ws = getMonday(s);
   for(let i = 0; i <= 4; i++){
     const d = pd(ws);
     d.setDate(d.getDate() + i);
     const ds = mkds(d.getFullYear(), d.getMonth(), d.getDate());
-    if((ds > env.todayStr() || !logs[ds]) && !env.isHol(ds)){
-      return false;
-    }
+    if(includePlans && ds>today){
+      // A future holiday counts once its credit or shift has been planned.
+      if(isWorked(logs[ds])) continue;
+      if(!logs[ds] || !env.isHol(ds) || !entryPayIn(env,ds,logs).eff) return false;
+    }else if((ds>today || !isWorked(logs[ds])) && !env.isHol(ds)) return false;
   }
   return true;
 }
@@ -56,6 +73,18 @@ export function entryPayIn(env, ds, logs){
   const { reg, ot } = entryHours(l);
   const credit = isPreservedCredit(l) && !hasWorkedBy(logs, ds) ? false : l.holCreditOverride;
   return calcWageIn(env, ds, reg, ot, env.wageFor(ds), l.shiftOverride, credit, logs);
+}
+
+// Derive Sunday from the week on each read. No synthetic log to sync or delete.
+export function plannedPayIn(env,ds,logs){
+  if(ds<=env.todayStr()) return null;
+  const log=logs[ds];
+  if(isWorked(log) || (log && env.isHol(ds)) || (isDayOff(log) && !isSun(ds))){
+    return entryPayIn(env,ds,logs);
+  }
+  if(!isSun(ds) || env.isHol(ds)) return null;
+  const credit=calcWageIn(env,ds,0,0,env.wageFor(ds),undefined,undefined,logs);
+  return credit.eff ? credit : null;
 }
 
 // Gross for a date: logged days recompute from stored hours × current wage;
@@ -70,7 +99,7 @@ export function liveGrossIn(env, ds, logsArg){
   if(env.isHol(ds) && !isSat(ds)){
     if(env.isHolAuto() && hasWorkedBy(logs, ds)) return Math.round(8 * w);
   }
-  if(isSun(ds) && !env.isHol(ds) && allWeekdaysLoggedIn(env, ds)) return Math.round(8 * w);
+  if(isSun(ds) && !env.isHol(ds)) return Math.round(sundayHours(env,ds,logs) * w);
   return 0;
 }
 
@@ -82,7 +111,7 @@ export function autoEffIn(env, ds, logsArg){
   if(env.isHol(ds) && !isSat(ds)){
     if(env.isHolAuto() && hasWorkedBy(logs, ds)) return 8;
   }
-  if(isSun(ds) && !env.isHol(ds) && allWeekdaysLoggedIn(env, ds)) return 8;
+  if(isSun(ds) && !env.isHol(ds)) return sundayHours(env,ds,logs);
   return 0;
 }
 

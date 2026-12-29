@@ -23,8 +23,8 @@ import { salaryGoal, salaryHours } from './salary-target.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { pad, mkds, pd, isSat, isSun } from '../core/dates.js';
-import { isZeroDay } from './log-entries.js';
-import { entryPayIn, liveGrossIn, autoEffIn, baseEffForIn, bucketKeysIn, bucketForIn, bucketDeterministicEffIn } from './earnings.js';
+import { isWorked, isDayOff } from './log-entries.js';
+import { plannedPayIn, entryPayIn, liveGrossIn, autoEffIn, baseEffForIn, bucketKeysIn, bucketForIn, bucketDeterministicEffIn } from './earnings.js';
 
 export function computeOverviewData(env, { nowDate, todayStr, targetSalary }){
   // Bind the app.js names the moved bodies close over, so they stay verbatim.
@@ -72,18 +72,20 @@ export function computeOverviewData(env, { nowDate, todayStr, targetSalary }){
       const entry=isLogged ? entryPayIn(env,ds,logs) : null;
       const g=entry?.gross ?? autoGross(ds,logs);
       const e=entry?.eff ?? autoEff(ds,logs);
-      const zeroDay=isLogged&&isZeroDay(logs[ds]);
-      if(g>0||zeroDay){
+      const worked=isWorked(logs[ds]);
+      if(isDayOff(logs[ds])) ensureMonth(ym);
+      if(g>0 || worked){
         ensureMonth(ym);
         const m=monthData[ym];
         const net=applyTax(g);
-        m.net+=net; m.gross+=g; m.days++; m.hrs+=e;
+        m.net+=net; m.gross+=g; m.hrs+=e;
+        if(worked) m.days++;
         // Overtime = earnings beyond the plain base for that day type
         const baseGross=baseGrossFor(ds,e,entry);
         if(ym===curYM) scheduledBaseGross+=baseGross;
         const basePay=applyTax(baseGross);
         m.overtimeNet+=Math.max(0,net-basePay);
-        if(!m.topDay||net>m.topDay.net) m.topDay={ds,net,hrs:e};
+        if(worked && (!m.topDay||net>m.topDay.net)) m.topDay={ds,net,hrs:e};
       }
     }
   });
@@ -236,8 +238,8 @@ export function computeOverviewData(env, { nowDate, todayStr, targetSalary }){
   for(let d=1;d<=daysInCur;d++){
     const ds=mkds(curY,curMo,d);
     if(ds<=todayStr) continue;      // past/today already in curData.net
-    if(logs[ds]){
-      const plan=entryPayIn(env,ds,logs);
+    const plan=plannedPayIn(env,ds,logs);
+    if(plan){
       scheduledGross+=plan.gross;
       scheduledBaseGross+=baseGrossFor(ds,plan.eff,plan);
       continue;
@@ -307,7 +309,7 @@ export function computeOverviewData(env, { nowDate, todayStr, targetSalary }){
   if(first){
     for(let day=1;day<=31;day++){
       const ds=first+'-'+pad(day);
-      if(logs[ds]) break;
+      if(isWorked(logs[ds]) || isDayOff(logs[ds])) break;
       if(!isSat(ds)&&!isSun(ds)&&!env.isHol(ds)){
         salaryMonths.shift();
         break;

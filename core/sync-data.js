@@ -27,7 +27,7 @@ export function applyEdits(base, edited, remote) {
   const result = { ...remote };
   for (const field of new Set([...Object.keys(base), ...Object.keys(edited)])) {
     if (equalData(base[field], edited[field])) continue;
-    if (field === 'logs' || field === 'shifts') {
+    if (['logs', 'shifts', 'targetDefaults', 'monthlyTargets'].includes(field)) {
       result[field] = mergeRecords(base[field] || {}, edited[field] || {}, remote[field] || {});
     } else if (field === 'wages') {
       const rows = mergeRecords(byDate(base.wages), byDate(edited.wages), byDate(remote.wages));

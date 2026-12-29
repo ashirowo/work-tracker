@@ -30,9 +30,17 @@ export function animateModalClose(selector, callback) {
 export const escHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // Match Arabic pay amounts to the Latin digits used in time and date fields.
-// Other languages retain the device's existing number formatting.
+// Korean won uses comma grouping. Other languages retain the device's existing number formatting.
 export function numberLocale(){
-  return document.documentElement.lang === 'ar' ? 'en-US' : undefined;
+  const lang = document.documentElement.lang;
+  if (lang === 'fr') return 'fr-FR';
+  return lang === 'ar' ? 'en-US' : lang === 'ko' ? 'ko-KR' : undefined;
+}
+
+export function won(value, lang = document.documentElement.lang) {
+  if (lang === 'fr') return '₩' + value.toLocaleString('fr-FR');
+  if (lang === 'ko') return value.toLocaleString('ko-KR') + '원';
+  return '₩' + value.toLocaleString(lang === 'ar' ? 'en-US' : undefined);
 }
 // Isolate signed amounts inside translated sentences so ₩ stays with its digits.
 export function isolateAmount(amount){
@@ -44,9 +52,10 @@ export function comparisonHTML(change, amount, caption){
   return `<bdi dir="ltr">${arrow}${amount}</bdi><span>${caption}</span>`;
 }
 export function monthDay(month, day){
-  return document.documentElement.lang === 'ar' ? day + ' ' + month : month + ' ' + day;
+  return ['ar','fr'].includes(document.documentElement.lang) ? day + ' ' + month : month + ' ' + day;
 }
 export function compactHours(value, unit, lang){
+  if(lang==='fr')return String(value).replace('.',',')+'\u202f'+unit;
   const space=lang==='ar'||lang==='ru'||lang==='th'?'\u202f':'';
   return value+space+unit;
 }

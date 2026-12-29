@@ -1,5 +1,5 @@
-import { salaryGoal, salaryHours, hoursAtSalaryTarget } from '../domain/salary-target.js';
-import { numberLocale, comparisonHTML } from './dom.js';
+import { targetFor, salaryTargetLabel, salaryGoal, salaryHours, hoursAtSalaryTarget } from '../domain/salary-target.js';
+import { won, numberLocale, comparisonHTML } from './dom.js';
 import { accountStorage } from '../core/account-storage.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // ui/header.js — the app header + stats hero (Phase 8f).
@@ -28,11 +28,11 @@ import { accountStorage } from '../core/account-storage.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { signInWithGoogle, signOutUser, scheduleSync, getSyncStatus } from '../firebase.js';
-import { TR, LANGUAGE_OPTIONS } from '../translations.js';
+import { TR, LANGUAGE_OPTIONS, LANG_LOCALE } from '../translations.js';
 import { mkds } from '../core/dates.js';
-import { isZeroDay } from '../domain/log-entries.js';
-import { entryPayIn } from '../domain/earnings.js';
-import { SYNC_ICONS, ICON_SUN, ICON_MOON, ICON_GLOBE, ICON_GOOGLE, ICON_OFFLINE, flagImg } from './icons.js';
+import { isWorked } from '../domain/log-entries.js';
+import { plannedPayIn } from '../domain/earnings.js';
+import { NAV, WZI, SYNC_ICONS, ICON_SUN, ICON_MOON, ICON_GLOBE, ICON_GOOGLE, ICON_OFFLINE, flagImg } from './icons.js';
 
 // Bound ONCE at boot via initHeader(ctx):
 let S, t, render, sv, switchTab, currentUser, env,
@@ -63,6 +63,10 @@ function lastSyncedLabel(){
   if(!ts) return null;
   const secs=Math.max(0,Math.floor((Date.now()-ts)/1000));
   if(secs<10)  return t2('syncJustNow','Just now');
+  if(S.lang==='ar'){
+    const [unit,seconds]=secs<60?['second',1]:secs<3600?['minute',60]:secs<86400?['hour',3600]:['day',86400];
+    return new Intl.RelativeTimeFormat(LANG_LOCALE.ar).format(-Math.floor(secs/seconds),unit);
+  }
   if(secs<60)  return t2('syncSecsAgo','{n}s ago').replace('{n}',secs);
   const mins=Math.floor(secs/60);
   if(mins<60)  return t2('syncMinsAgo','{n}m ago').replace('{n}',mins);
@@ -141,22 +145,27 @@ export function buildStats(){
   for(let d=1;d<=daysInM;d++){
     const ds=mkds(S.calY,S.calM,d);
     if(ds>cutoff){
-      if(logs[ds]){
-        plannedGross+=entryPayIn(env,ds,logs).gross;
-        planCount++;
+      const plan=plannedPayIn(env,ds,logs);
+      if(plan){
+        plannedGross+=plan.gross;
+        if(isWorked(logs[ds]) || plan.gross>0) planCount++;
       }
       continue;
     }
     const g=autoGross(ds,logs),e=autoEff(ds,logs);
-    if(g>0||(logs[ds]&&isZeroDay(logs[ds]))){
-      days++;gross+=g;hrs+=e;
+    if(isWorked(logs[ds])) days++;
+    if(g>0 || e>0){
+      gross+=g;hrs+=e;
       earnedDays.push({date:ds,gross:g,hours:e});
     }
   }
   // Deduct once on the monthly total so a plan becoming a log at
   // midnight cannot change the headline through rounding alone.
   const net=applyTax(gross+plannedGross);
-  const {target,salaryRemaining,salaryProgress}=salaryGoal(applyTax(gross),S.targetSalary);
+  const month=mkds(S.calY,S.calM,1).slice(0,7);
+  const earned=applyTax(gross);
+  const {target,salaryRemaining,salaryProgress}=salaryGoal(earned,targetFor(S,month));
+  const goalLabel=salaryTargetLabel(target,LANG_LOCALE[S.lang]);
   // Use the selected month's applicable wage, including scheduled wage changes.
   const first=mkds(S.calY,S.calM,1), last=mkds(S.calY,S.calM,daysInM);
   const rateDate=cutoff<first?first:cutoff>last?last:cutoff;
@@ -181,7 +190,7 @@ export function buildStats(){
   const prevMn=t('mn')[prevM];
   const deltaHTML=prevNet>0 && mkds(S.calY,S.calM,1)<=cutoff
     ?`<div class="stat-pay-delta${delta<0?' stat-pay-delta--neg':''}">
-        ${comparisonHTML(delta, '₩'+Math.abs(delta).toLocaleString(numberLocale()), t('deltaFrom', prevMn))}
+        ${comparisonHTML(delta, won(Math.abs(delta)), t('deltaFrom', prevMn))}
       </div>`
     :'';
 
@@ -193,11 +202,11 @@ export function buildStats(){
     <div class="stat-pay-card">
       <div class="stat-pay-left">
         <div class="stat-pay-label">${t('statEstPayLabel', getActiveDeductionPct(), getDeductionNoun())}</div>
-        <div class="stat-pay-value" id="stat-pay-value" data-target="${net}">₩0</div>
+        <div class="stat-pay-value" id="stat-pay-value" data-target="${net}">${won(0)}</div>
         ${deltaHTML}
-        ${planCount? `<div class="stat-plans">${t('earnedSoFar')} <bdi>₩${applyTax(gross).toLocaleString(numberLocale())}</bdi></div>` : ''}
       </div>
-      <div class="stat-pay-ring" role="progressbar" aria-label="${t('salaryTarget')}" aria-valuenow="${salaryProgress}">
+      <button type="button" class="stat-pay-ring" data-edit-goal="${month}" data-earned="${earned}"
+        aria-haspopup="dialog" aria-label="${t('monthlyTarget')} · ${won(target)} · ${salaryProgress}%">
         <svg viewBox="0 0 ${RING_C*2} ${RING_C*2}" width="124" height="124">
           <defs>
             <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
@@ -210,48 +219,60 @@ export function buildStats(){
             data-target="${salaryProgress}" data-circ="${circumference}"
             stroke-dasharray="0 ${circumference}" stroke-dashoffset="${circumference/4}"
             stroke-linecap="round"/>
-          <text id="stat-pay-pct" x="${RING_C}" y="${RING_C+1}" text-anchor="middle" dominant-baseline="middle"
+          <text id="stat-pay-pct" x="${RING_C}" y="${RING_C-7}" text-anchor="middle" dominant-baseline="middle"
             data-target="${salaryProgress}"
-            fill="var(--text)" font-size="19" font-weight="700" font-family="'Space Grotesk',Inter,system-ui,sans-serif">0%</text>
+            fill="var(--text)" font-size="21" font-weight="700" font-family="'Space Grotesk',Inter,system-ui,sans-serif">0%</text>
+          <text class="goal-amount" x="${RING_C}" y="${RING_C+16}" text-anchor="middle" direction="${S.lang==='ar'?'rtl':'ltr'}"
+            font-size="${Math.min(14,Math.floor((S.lang==='ar'?132:96)/goalLabel.length))}" font-weight="600">${goalLabel}</text>
         </svg>
-        <div class="stat-pay-ring-sub" dir="auto">${t('monthlyGoal')}</div>
-      </div>
+        <span class="goal-pencil">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 5 5 5M4 15 16 3a2.1 2.1 0 0 1 3 0l2 2a2.1 2.1 0 0 1 0 3L9 20l-6 1z"/></svg>
+        </span>
+      </button>
+      ${planCount ? `<dl class="pay-breakdown">
+        <div>
+          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>${t('earnedSoFar')}</dt>
+          <dd><bdi id="stat-earned" data-target="${earned}">${won(0)}</bdi></dd>
+        </div>
+        <div>
+          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3"/></svg>${t('planned')}</dt>
+          <dd><bdi id="stat-planned">${won(0)}</bdi></dd>
+        </div>
+      </dl>` : ''}
     </div>
     <div class="stat-mini-col">
       <div class="stat-mini-card">
-        <div>
-          <div class="stat-mini-top"><div class="stat-mini-icon"><i class="fa-solid fa-calendar-days"></i></div></div>
+        <div class="stat-mini-summary">
+          <div class="stat-mini-icon">${NAV.calendar}</div>
           <div class="stat-mini-label">${t('statDays').toUpperCase()}</div>
-          <div class="stat-mini-value stat-count" data-target="${days}" data-dp="0">0</div>
-          <div class="stat-mini-sub">/ ${totalDays}</div>
+          <div class="stat-mini-metric" dir="ltr"><span class="stat-mini-value stat-count" data-target="${days}" data-dp="0">0</span><span class="stat-mini-sub">/ ${totalDays}</span></div>
         </div>
         ${daysBar}
       </div>
       <div class="stat-mini-card">
-        <div>
-          <div class="stat-mini-top"><div class="stat-mini-icon stat-mini-icon--purple"><i class="fa-solid fa-clock"></i></div></div>
+        <div class="stat-mini-summary">
+          <div class="stat-mini-icon stat-mini-icon--purple">${WZI.clock}</div>
           <div class="stat-mini-label">${t('statHours').toUpperCase()}</div>
-          <div class="stat-mini-value stat-count" data-target="${hrs.toFixed(1)}" data-dp="1">0.0</div>
-          <div class="stat-mini-sub">${hoursSuffix}</div>
+          <div class="stat-mini-metric" dir="ltr"><span class="stat-mini-value stat-count" data-target="${hrs.toFixed(1)}" data-dp="1">0.0</span><span class="stat-mini-sub">${hoursSuffix}</span></div>
         </div>
         ${hoursBar}
       </div>
     </div>
     <div class="stat-mini-compact">
       <div class="smc-item">
-        <div class="stat-mini-icon"><i class="fa-solid fa-calendar-days"></i></div>
+        <div class="stat-mini-icon">${NAV.calendar}</div>
         <div class="smc-text">
           <div class="smc-value stat-count" data-target="${days}" data-dp="0">0</div>
-          <div class="smc-sub">${t('statDays').toUpperCase()} / ${totalDays}</div>
+          <div class="smc-sub">${S.lang==='ar'?t('daysOutOf',totalDays):t('statDays').toUpperCase()+' / '+totalDays}</div>
           ${daysBar}
         </div>
       </div>
       <div class="smc-divider"></div>
       <div class="smc-item">
-        <div class="stat-mini-icon stat-mini-icon--purple"><i class="fa-solid fa-clock"></i></div>
+        <div class="stat-mini-icon stat-mini-icon--purple">${WZI.clock}</div>
         <div class="smc-text">
           <div class="smc-value stat-count" data-target="${hrs.toFixed(1)}" data-dp="1">0.0</div>
-          <div class="smc-sub">${t('statHours').toUpperCase()} <bdi dir="ltr">${hoursSuffix}</bdi></div>
+          <div class="smc-sub">${S.lang==='ar'?t('goalHours',totalHours):t('statHours').toUpperCase()+' '+hoursSuffix}</div>
           ${hoursBar}
         </div>
       </div>

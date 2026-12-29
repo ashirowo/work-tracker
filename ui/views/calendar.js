@@ -24,8 +24,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { isSun, isSat, pad, mkds, pd, getMonday } from '../../core/dates.js';
-import { compactHours } from '../dom.js';
-import { entryHours } from '../../domain/log-entries.js';
+import { compactHours, escHTML } from '../dom.js';
+import { plannedPayIn } from '../../domain/earnings.js';
+import { entryHours, isWorked, isDayOff } from '../../domain/log-entries.js';
 import { createRibbon, monthRow, cellDate, WINDOW_ROWS,
          monthWeek, monthWeekEnd, weekDate } from '../calendar-ribbon.js';
 
@@ -42,11 +43,11 @@ const CARET='<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke=
 // Bound from ctx on each render:
 let S, t, render, today, getLogs, saveLogs, getShifts, saveShifts, shiftFor,
     toggleShift, isHol, holName, getProfile, allWeekdaysLogged, defaultLogFor,
-    buildQuickLogEntry, autoEff, ensureHolidays, HOLIDAYS,
+    buildQuickLogEntry, autoEff, env, ensureHolidays, HOLIDAYS,
     showUndoToast, openDayModal, refreshStats;
 const bind = ctx => ({ S, t, render, today, getLogs, saveLogs, getShifts, saveShifts,
     shiftFor, toggleShift, isHol, holName, getProfile, allWeekdaysLogged, defaultLogFor,
-    buildQuickLogEntry, autoEff, ensureHolidays, HOLIDAYS, showUndoToast,
+    buildQuickLogEntry, autoEff, env, ensureHolidays, HOLIDAYS, showUndoToast,
     openDayModal, refreshStats } = ctx);
 
 // The folds below are animated from JS, so they need the preference the
@@ -112,7 +113,7 @@ function weekPillHTML(wi, focus){
   const ghost = focus && (wi<monthWeek(focus.y,focus.m) || wi>monthWeekEnd(focus.y,focus.m));
   return`<button class="wsb ${sh==='day'?'day-on':'night-on'}${ghost?' wsb--ghost':''}"`
     +` data-ws="${ws}" data-wi="${wi}">`
-    +`<i class="fa-solid ${sh==='day'?'fa-sun':'fa-moon'}"></i> ${S.lang==='ar' ? d.getDate()+'/'+(d.getMonth()+1) : (d.getMonth()+1)+'/'+d.getDate()}</button>`;
+    +`<i class="fa-solid ${sh==='day'?'fa-sun':'fa-moon'}"></i> ${['ar','fr'].includes(S.lang) ? d.getDate()+'/'+(d.getMonth()+1) : (d.getMonth()+1)+'/'+d.getDate()}</button>`;
 }
 
 function weekPillsHTML(from, to, focus){
@@ -130,28 +131,19 @@ function weekPillsHTML(from, to, focus){
 function dayCellHTML(s, todayStr, logs, focusKey){
   const dt=pd(s), y=dt.getFullYear(), m=dt.getMonth(), d=dt.getDate(), dw=dt.getDay();
   const mo=`${y}-${pad(m+1)}`;
-  const future=s>todayStr,logged=!!logs[s],hol=isHol(s),tod=s===todayStr;
-  const planned=future && logged;
-  // A "credit-only" holiday: a holiday whose log entry is a pure 8h auto-credit
-  // (no worked hours) — either created live by holAuto, or baked in when the
-  // user turned holAuto OFF (so the credit is preserved). These must keep the
-  // auto-credit blue-dot identity, NOT render as a worked day/night shift.
-  const _le=logs[s];
+  const future=s>todayStr,hol=isHol(s),tod=s===todayStr;
+  const _le=logs[s], workedLog=isWorked(_le);
+  const plannedCredit=future && !workedLog && (dw===0 || hol)
+    ? (plannedPayIn(env,s,logs)?.eff ?? 0) : 0;
+  const planned=future && (workedLog || plannedCredit>0);
   const effHrs=!future && (dw!==0 || hol) ? autoEff(s,logs) : 0;
-  const creditOnlyHol = hol && logged && _le.shiftOverride!=='double' && effHrs>0
-    && !(entryHours(_le).reg>0) && !(_le.otHrs>0);
-  // "logged" for display purposes = an actual worked entry (excludes credit-only)
-  const workedLog = logged && !creditOnlyHol;
-  const sun=dw===0,autoSun=sun&&!hol&&!logged&&!future&&allWeekdaysLogged(s);
-  // Auto-credited holiday: live (holAuto ON, no entry) OR a baked credit-only entry.
-  // The live auto-credit is suppressed on Saturdays (dw===6): those fall under the
-  // separate 50% Saturday pay rule and pay 0 when unworked, so no auto-cred marker.
-  const autoHol=hol&&!future&&((!logged&&effHrs>0)||creditOnlyHol);
+  const autoSun=dw===0&&!hol&&!workedLog&&(future ? plannedCredit>0 : allWeekdaysLogged(s));
+  const autoHol=hol&&!workedLog&&(effHrs>0 || plannedCredit>0);
   const dayShift=logs[s]?.shiftOverride||shiftFor(s);
   const isNight=dayShift==='night';
   const isDouble=dayShift==='double';
-  let hours=effHrs;
-  if(planned){
+  let hours=plannedCredit || effHrs;
+  if(planned && workedLog){
     const {reg,ot}=entryHours(_le);
     const parts=isDouble && getProfile().composites?.double?.parts;
     hours=(parts ? parts.reduce((sum,p)=>sum+p.hours,0) : reg)+ot;
@@ -161,26 +153,28 @@ function dayCellHTML(s, todayStr, logs, focusKey){
   if(mo!==focusKey)cls+=' dc--ghost';
   if(future)cls+=' future';if(dw===0)cls+=' csun';if(dw===6)cls+=' csat';
   if(hol)cls+=' hol';
+  const off=isDayOff(_le);
   if(workedLog)cls+=' logged';
-  else if(autoSun||autoHol)cls+=' auto-cred';
+  else if(off||autoSun||autoHol)cls+=' auto-cred';
   if(tod)cls+=' today';
   if(isNight&&(workedLog||autoSun||autoHol))cls+=' night-shift';
   if(isDouble&&(workedLog||autoSun||autoHol))cls+=' double-shift';
   let shiftIcon='';
-  if(planned && !hours){
-    shiftIcon='<div class="dc-shift dc-shift--auto"><i class="fa-solid fa-circle"></i></div>';
+  if(!workedLog && !off && _le?.note){
+    const label=escHTML(_le.note);
+    shiftIcon=`<div class="dc-shift dc-shift--annotation" title="${label}" role="img" aria-label="${label}"><i class="fa-solid fa-note-sticky"></i></div>`;
+  } else if(off || autoSun || autoHol || (planned && !hours)){
+    shiftIcon='<div class="dc-shift dc-shift--auto"><i class="fa-solid fa-mug-hot"></i></div>';
   } else if(workedLog){
     if(dayShift==='double') shiftIcon=`<div class="dc-shift dc-shift--double"><i class="fa-solid fa-rotate"></i></div>`;
     else if(dayShift==='night') shiftIcon=`<div class="dc-shift dc-shift--night"><i class="fa-solid fa-moon"></i></div>`;
     else shiftIcon=`<div class="dc-shift dc-shift--day"><i class="fa-solid fa-sun"></i></div>`;
-  } else if(autoSun||autoHol){
-    shiftIcon=`<div class="dc-shift dc-shift--auto"><i class="fa-solid fa-circle"></i></div>`;
   } else if(!future&&!hol&&dw!==0){
     shiftIcon=`<div class="dc-shift dc-shift--off">·</div>`;
   }
   const holDot=hol?`<div class="dc-hol-dot"></div>`:'';
   const todayBadge=tod?`<div class="dc-today-badge">${t('todayBadge')}</div>`:'';
-  // Plans show scheduled hours, including zero for a day off.
+  // Credit-only plans show effective hours with the automatic credit icon.
   let effPill='';
   if(planned || (!future && dw!==0 && hours>0)){
     let pillCls='dc-eff-pill';
@@ -248,7 +242,7 @@ function chromeParts(y,m){
       <span class="quick-log-cta__ico">${shIcon}</span>
       <span class="quick-log-cta__text">
         <span class="quick-log-cta__title">${t('quickLogToday')}</span>
-        <span class="quick-log-cta__sub">${shLabel} · ${compactHours(_quickDef.regHrs,t('hoursUnit'),S.lang)}</span>
+        <span class="quick-log-cta__sub">${shLabel} · ${S.lang==='ar'?t('ovHourCount',_quickDef.regHrs):compactHours(_quickDef.regHrs,t('hoursUnit'),S.lang)}</span>
       </span>
       <span class="quick-log-cta__plus">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -285,7 +279,7 @@ function chromeParts(y,m){
       `<span class="cal-leg-item cal-leg-item--day"><i class="fa-solid fa-sun"></i> ${t('dayShift')}</span>
        <span class="cal-leg-item cal-leg-item--night"><i class="fa-solid fa-moon"></i> ${t('nightShift')}</span>
        ${monthHasDouble(y,m)?`<span class="cal-leg-item cal-leg-item--double"><i class="fa-solid fa-rotate"></i> ${t('doubleShift')}</span>`:''}
-       <span class="cal-leg-item cal-leg-item--auto"><i class="fa-solid fa-circle"></i> ${t('dayOff')}</span>
+       <span class="cal-leg-item cal-leg-item--auto"><i class="fa-solid fa-mug-hot"></i> ${t('dayOff')}</span>
        <span class="shift-hint">${t('shiftHint')}</span>`
   };
 }

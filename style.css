@@ -645,84 +645,36 @@ body.modal-open{overflow:hidden;touch-action:none;}
 
 .m-actions{display:flex;gap:8px;margin-top:18px}
 
-/* ── Day Log: the footer ──────────────────────────────────────────────────────
-   Save and Delete, stacked. Four arrangements have been tried; the failure of
-   each is what this one is shaped by.
-
-   1. Delete as the middle of three buttons in one row. 8px between a
-      destructive action and the primary one, both 43px tall, same rhythm — a
-      mis-tap aimed at Save's left edge deleted the day.
-   2. Delete full-width below, transparent, no border, no separation. Safe, but
-      an unstyled text run in a button-shaped gap does not look placed; it looks
-      left over. Removing every quality that makes something look designed
-      overshoots "must not compete" into "forgotten".
-   3. Delete as a small centred pill. Wrong in a way worth writing down: THIS
-      MODAL HAS A GRAMMAR AND THE PILL WAS NOT IN IT. Every block here — the
-      shift toggle, the steppers, the pay preview, the note field, Save — is a
-      full-width 337-343px block at 12 or 16px radius. A 98px pill at 999px was
-      the only round thing and the only narrow thing on the sheet, so it read as
-      foreign no matter how well it was centred. Shape language is not decided
-      per control; it is inherited.
-
-   4. What is here. Both buttons are one container, one column: same width, same
-      16px radius, same 44px height, 12px apart. That is what makes them read as
-      a designed pair rather than a button and an afterthought — they are the
-      same object twice, and ONLY the fill separates them. Save carries the
-      brand gradient; Delete is transparent with a hairline danger ring. The
-      hierarchy is total, and it costs no geometry to state.
-
-   Cancel is not here. It was the third of four ways to dismiss this sheet — the
-   header X, the backdrop, the drag-down and Escape all do the same job — and it
-   was spending a third of the action row to do it.
-
-   12px, not 20. At 20 the two stopped reading as a pair and Delete drifted back
-   toward looking stranded; at 12 they are one group, and the gap is still wider
-   than the 8px that made arrangement 1 mis-tappable. The undo toast is the last
-   guard: deleting a day is reversible, which is also why there is no confirm
-   step in front of it.
-
-   No hairline between them. The action bar already takes a border-top where it
-   meets the scrolling body, and that is the boundary that means something.
-
-   Scoped to .dl-foot, not .m-actions, which the wage delete-confirm dialog also
-   uses — there Delete IS the primary action and belongs beside Cancel. */
-/* Listed twice on purpose. The sheet block sets `.modal > .m-actions{gap:var
-   (--sheet-gap)}` further down the stylesheet, which is the same specificity as
-   a bare .m-actions.dl-foot and therefore wins on order — the stack came out at
-   the sheet's 8px, which is exactly the distance that made arrangement 1
-   mis-tappable. The second selector outranks it instead of relying on where
-   this rule happens to sit. */
+/* Keep Delete clear of Save and limit its hit area to the centered action.
+   The modal selector preserves the gap over the shared sheet rules. */
 .m-actions.dl-foot,
 .modal > .m-actions.dl-foot{
   flex-direction:column;
   gap:12px;
 }
-/* Neither button grows: .btn-pri is flex:2 and the shared .btn-del flex:1, and
-   in a column those are vertical. Stretch (the default) gives them the width. */
 .dl-foot > .btn-pri,
-.dl-foot > .dl-del{ flex:0 0 auto; }
+.dl-foot > .dl-del{flex:0 0 auto}
 .dl-foot > .dl-del{
+  align-self:center;
   display:flex;
   align-items:center;
   justify-content:center;
-  gap:8px;
-  /* Save's radius exactly — see note 3 above. */
-  border-radius:var(--radius-lg);
-  /* Clears --tap-min; the shared .btn-del is 43px. */
+  gap:6px;
   min-height:var(--tap-min);
+  padding:0 16px;
+  border:0;
   background:transparent;
-  border-color:rgba(255,107,133,0.22);
   color:var(--danger);
+  color:color-mix(in srgb,var(--danger) 84%,var(--text));
 }
-.dl-foot > .dl-del svg{ flex:0 0 auto; }
-.dl-foot > .dl-del:hover{
+.dl-foot > .dl-del svg{flex:0 0 auto}
+.dl-foot > .dl-del:is(:hover,:active){
   background:var(--danger-bg);
-  border-color:rgba(255,107,133,0.40);
-  color:var(--danger);
 }
-.dl-foot > .dl-del:active{ transform:translateY(1px); }
-:root[data-theme="light"] .dl-foot > .dl-del{ border-color:rgba(232,41,74,0.22); }
-:root[data-theme="light"] .dl-foot > .dl-del:hover{ border-color:rgba(232,41,74,0.40); }
+.dl-foot > .dl-del:focus-visible{
+  outline:2px solid var(--primary);
+  outline-offset:2px;
+}
 
 /* ── Premium add/edit wage modal (wm-*) ───────────────────────────────────── */
 /* ── Shared modal chrome ──────────────────────────────────────────────────────
@@ -1561,14 +1513,14 @@ body.modal-open .hdr-mini{pointer-events:none;}
   border:1px solid rgba(140,155,255,0.22);
   border-top-color:rgba(180,190,255,0.32);
   border-radius:var(--radius-2xl);
-  padding:26px 28px;
+  padding:18px 24px;
   box-shadow:var(--shadow-glow),var(--shadow);
   backdrop-filter:blur(20px) saturate(150%);
   -webkit-backdrop-filter:blur(20px) saturate(150%);
-  display:flex;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
   align-items:center;
-  justify-content:space-between;
-  gap:18px;
+  gap:12px 18px;
   position:relative;
   overflow:hidden;
 }
@@ -1625,18 +1577,40 @@ body.modal-open .hdr-mini{pointer-events:none;}
   width:fit-content;
 }
 .stat-pay-delta--neg{ color:var(--danger);background:var(--danger-bg); }
-.stat-plans{margin-top:8px;font-size:var(--fs-100);color:var(--text-muted);}
-.stat-plans bdi{color:var(--text);font-weight:700;white-space:nowrap;}
-.stat-pay-ring-sub{
-  font-size:var(--fs-100);color:var(--text-muted);font-weight:600;
-  text-align:center;margin-top:8px;letter-spacing:0.01em;
-  /* Wrap for long translated labels */
-  max-width:124px;
-  text-wrap:balance;
-  line-height:1.45;
+.pay-breakdown{
+  grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;
+  border-top:1px solid var(--border-strong);padding-top:12px;margin:0;
 }
-.stat-pay-ring{ flex-shrink:0;position:relative;z-index:1;display:flex;flex-direction:column;align-items:center; }
-.stat-pay-ring svg{ filter:var(--ring-glow); }
+.pay-breakdown > div{display:flex;flex-direction:column;justify-content:space-between;gap:5px;}
+.pay-breakdown > div+div{border-inline-start:1px solid var(--border-strong);padding-inline-start:24px;}
+.pay-breakdown dt{
+  display:flex;align-items:center;gap:6px;font-size:var(--fs-300);font-weight:500;
+  color:color-mix(in srgb,var(--text-muted) 62%,var(--text));text-wrap:balance;
+}
+.pay-breakdown svg{
+  width:16px;height:16px;flex:none;fill:none;stroke:var(--success);
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
+}
+.pay-breakdown > div+div svg{stroke:var(--primary);}
+.pay-breakdown dd{
+  margin:0;font:700 19px/1.2 'Space Grotesk',Inter,system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;letter-spacing:-.02em;
+}
+.stat-pay-ring{
+  position:relative;z-index:1;display:flex;
+  padding:0;border:0;background:none;color:var(--text);font:inherit;cursor:pointer;border-radius:50%;
+}
+.goal-amount{fill:color-mix(in srgb,var(--primary) 40%,var(--text));}
+.goal-pencil{
+  position:absolute;bottom:3px;right:3px;display:grid;place-items:center;
+  width:32px;height:32px;border-radius:50%;background:var(--bg-nav-solid);
+  border:1px solid var(--border-strong);color:var(--text);box-shadow:0 2px 8px #0002;
+  transition:background var(--dur-fast),color var(--dur-fast);
+}
+.goal-pencil svg{width:15px;height:15px;}
+.stat-pay-ring:is(:hover,:focus-visible) .goal-pencil{background:var(--primary);color:white;}
+.stat-pay-ring:focus-visible{outline:2px solid var(--primary);outline-offset:3px;}
+.stat-pay-ring > svg{ filter:var(--ring-glow); }
 
 /* ── Hero settle pulse ──
    Fired by heroSettlePulse() the moment the count-up spring lands: a single
@@ -1766,7 +1740,8 @@ body.modal-open .hdr-mini{pointer-events:none;}
 
 .stat-mini-col{
   display:flex;
-  flex-direction:row;
+  flex-direction:column;
+  width:clamp(202px,26vw,246px);
   gap:12px;
   align-items:stretch;
 }
@@ -1775,15 +1750,15 @@ body.modal-open .hdr-mini{pointer-events:none;}
   border:1px solid var(--border);
   border-top-color:var(--card-border-top);
   border-radius:var(--radius-xl);
-  padding:18px 20px;
+  padding:12px 18px;
   box-shadow:var(--shadow-sm);
   backdrop-filter:blur(16px) saturate(140%);
   -webkit-backdrop-filter:blur(16px) saturate(140%);
   display:flex;
   flex-direction:column;
-  justify-content:space-between;
+  justify-content:center;
+  gap:10px;
   flex:1;
-  min-width:128px;
   position:relative;
   overflow:hidden;
 }
@@ -1791,7 +1766,12 @@ body.modal-open .hdr-mini{pointer-events:none;}
    (.card-glare is z-index:0). Without this, the absolutely-positioned glare
    would paint over the static-flow value/label text. */
 .stat-mini-card > *:not(.card-glare){ position:relative;z-index:1; }
-.stat-mini-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+.stat-mini-summary{
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:12px;row-gap:2px;
+}
+.stat-mini-summary .stat-mini-icon{grid-row:1/3;width:36px;height:36px;}
+.stat-mini-metric{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;row-gap:0;}
+:root[dir="rtl"] .stat-mini-metric{justify-content:flex-end;}
 .stat-mini-icon{
   width:28px;height:28px;border-radius:var(--radius-sm);
   display:flex;align-items:center;justify-content:center;
@@ -1799,6 +1779,7 @@ body.modal-open .hdr-mini{pointer-events:none;}
   background:var(--primary-bg);color:var(--primary);
   border:1px solid rgba(124,147,255,0.18);
 }
+.stat-mini-icon svg{width:17px;height:17px;stroke-width:2;}
 .stat-mini-icon--purple{ background:rgba(167,139,250,0.14);color:var(--primary-2);border-color:rgba(167,139,250,0.22); }
 
 /* ── Compact combined Days+Hours card (mobile only) ── */
@@ -1842,11 +1823,10 @@ body.modal-open .hdr-mini{pointer-events:none;}
 }
 .stat-mini-value{
   font-family:'Space Grotesk','Inter','Noto Sans Arabic',system-ui,sans-serif;
-  font-size:var(--fs-900);font-weight:700;letter-spacing:-0.03em;color:var(--text);
-  line-height:1;margin:2px 0 3px;
+  font-size:24px;font-weight:700;letter-spacing:-0.03em;color:var(--text);
+  line-height:1.1;
 }
-.stat-mini-sub{ font-size:var(--fs-100);color:var(--text-muted);font-weight:500;margin-bottom:10px;
-  word-break:break-word; }
+.stat-mini-sub{font-size:var(--fs-200);color:var(--text-muted);font-weight:500;}
 .stat-progress-bar{
   height:6px;background:var(--ring-track);border-radius:var(--radius-full);overflow:hidden;
   box-shadow:inset 0 1px 2px rgba(0,0,0,0.2);
@@ -1868,7 +1848,12 @@ body.modal-open .hdr-mini{pointer-events:none;}
   .stat-progress-fill.stat-bar{ transition:width 0.45s ease; }
 }
 
-@media(max-width:600px){
+@media(min-width:721px) and (max-width:840px){
+  .stat-pay-card{padding:18px 20px;gap:12px;}
+  .stat-pay-value{font-size:clamp(28px,4.4vw,36px);}
+  .stat-pay-ring > svg{width:108px;height:108px;}
+}
+@media(max-width:720px){
   .stats-hero{grid-template-columns:1fr;grid-template-rows:auto auto;}
   .stat-mini-col{display:none;}
   .stat-mini-compact{display:flex;}
@@ -1876,8 +1861,13 @@ body.modal-open .hdr-mini{pointer-events:none;}
   .stat-pay-label{font-size:var(--fs-50);margin-bottom:9px;}
   .stat-pay-value{font-size:clamp(20px,6.4vw,28px);margin-bottom:8px;}
   .stat-pay-delta{font-size:var(--fs-100);}
-  .stat-pay-ring svg{width:84px;height:84px;}
-  .stat-pay-ring-sub{font-size:var(--fs-50);max-width:84px;}
+  .stat-pay-ring > svg{width:94px;height:94px;}
+  .goal-pencil{width:26px;height:26px;bottom:1px;right:1px;}
+  .goal-pencil svg{width:13px;height:13px;}
+  .pay-breakdown{padding-top:12px;}
+  .pay-breakdown > div+div{padding-inline-start:14px;}
+  .pay-breakdown dt{font-size:var(--fs-200);}
+  .pay-breakdown dd{font-size:16px;}
 }
 
 
@@ -2044,10 +2034,12 @@ body.modal-open .hdr-mini{pointer-events:none;}
   font-size:var(--fs-100);font-weight:600;display:flex;align-items:center;gap:4px;
 }
 .cal-leg-item i{ font-size:var(--fs-50); }
-.cal-leg-item--auto i{ font-size:var(--fs-50); }
+.cal-leg-item--auto i{ font-size:var(--fs-100); }
 .cal-leg-item--day{ color:var(--day-text); }
+.cal-card{ --night-text:rgba(167,139,250,0.9); }
+[data-theme="light"] .cal-card{ --night-text:rgba(96,64,200,0.80); }
 .cal-leg-item--night{ color:var(--night-text); }
-/* Auto-credited days (Sundays / holidays) — matches the blue .dc-shift--auto dot */
+/* Auto-credited days (Sundays / holidays) — matches the blue .dc-shift--auto icon */
 .cal-leg-item--auto{ color:rgba(91,168,255,0.9); }
 /* Double-shift days — matches the teal .dc-shift--double icon; only shown
    in the legend when the displayed month actually has a logged double shift. */
@@ -2237,7 +2229,7 @@ body.modal-open .hdr-mini{pointer-events:none;}
 }
 .dc-eff-pill--night{
   background:rgba(138,100,255,0.18);
-  color:rgba(167,139,250,0.95);
+  color:var(--night-text);
   border:1px solid rgba(138,100,255,0.22);
 }
 .dc-eff-pill--double{
@@ -2542,9 +2534,11 @@ body.modal-open .hdr-mini{pointer-events:none;}
 /* ── Shift icon — bigger, more prominent ── */
 .dc-shift{font-size:var(--fs-400);margin-top:1px;line-height:1;}
 .dc-shift--day{ color:rgba(255,201,77,0.9); }
-.dc-shift--night{ color:rgba(167,139,250,0.9); }
+.dc-shift--night{ color:var(--night-text); }
 .dc-shift--double{ color:#00d2be;opacity:0.9; }
-.dc-shift--auto{ color:rgba(91,168,255,0.65);font-size:var(--fs-50); }
+.dc-shift--auto{ color:rgba(91,168,255,0.85);font-size:var(--fs-100); }
+.dc-shift--annotation{color:#cbd5e1;}
+[data-theme="light"] .dc-shift--annotation{color:#475569;}
 .dc-shift--off{ color:var(--text-hint);font-size:var(--fs-50);opacity:0.3; }
 
 /* ── Holiday dot indicator — top-right corner, 5px ── */
@@ -2750,7 +2744,6 @@ body.modal-open .hdr-mini{pointer-events:none;}
 }
 /* Shift icon colors for light */
 [data-theme="light"] .dc-shift--day{ color:#d98e00; }
-[data-theme="light"] .dc-shift--night{ color:rgba(96,64,200,0.80); }
 [data-theme="light"] .dc-shift--double{ color:rgba(0,150,135,0.85); }
 [data-theme="light"] .cal-leg-item--double{ color:rgba(0,150,135,0.85); }
 [data-theme="light"] .dc-shift--auto{ color:rgba(32,96,232,0.60); }
@@ -2764,7 +2757,6 @@ body.modal-open .hdr-mini{pointer-events:none;}
 }
 [data-theme="light"] .dc-eff-pill--night{
   background:rgba(96,64,200,0.10);
-  color:rgba(80,50,180,0.90);
   border-color:rgba(96,64,200,0.16);
 }
 [data-theme="light"] .dc-eff-pill--double{
@@ -3036,8 +3028,19 @@ body.modal-open .hdr-mini{pointer-events:none;}
   color:var(--primary);
 }
 
+/* Share spare height across a full list without stretching short histories. */
+@media(width > 600px){
+  .ov-panel:has(> .rs-list > :nth-child(6)){
+    display:flex;
+    flex-direction:column;
+  }
+  .rs-list,.rs-item{flex-grow:1;}
+  .rs-item{align-items:center;}
+}
 @media(max-width:600px){
   .ov-bottom-row{grid-template-columns:1fr;}
+  .rs-item:nth-child(n+6){display:none;}
+  .rs-item:nth-child(5){border-bottom:none;}
 }
 
 /* Day shift badge — override color in light mode to match Best Month card gold */
@@ -4102,6 +4105,7 @@ body.modal-open .hdr-mini{pointer-events:none;}
 .ov-enter .ov-bottom-row .ov-panel.ov-in .rs-item:nth-child(3){ animation-delay:210ms; }
 .ov-enter .ov-bottom-row .ov-panel.ov-in .rs-item:nth-child(4){ animation-delay:255ms; }
 .ov-enter .ov-bottom-row .ov-panel.ov-in .rs-item:nth-child(5){ animation-delay:300ms; }
+.ov-enter .ov-bottom-row .ov-panel.ov-in .rs-item:nth-child(6){ animation-delay:345ms; }
 
 /* Breakdown footer arrives as one quiet group once its panel is revealed. */
 .ov-enter .ov-bottom-row .ov-panel.ov-in .ov-breakdown-footer{ animation:ovFade 0.5s ease-out 240ms backwards; }
@@ -4196,7 +4200,7 @@ body.modal-open .hdr-mini{pointer-events:none;}
 .sexp-dr-cal-icon{color:var(--text-muted);flex-shrink:0;}
 .sexp-dr-label{
   flex:1;font-size:var(--fs-300);font-weight:600;color:var(--text);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  white-space:normal;line-height:1.4;overflow-wrap:anywhere;
   min-width:0;
 }
 .sexp-dr-field .asm-sort-chevron{flex-shrink:0;color:var(--text-hint);}
@@ -5962,7 +5966,26 @@ body.modal-open .hdr-mini{pointer-events:none;}
   .wm2-seg-pill{transition:background var(--dur-fast) ease,border-color var(--dur-fast) ease,box-shadow var(--dur-fast) ease;}
 }
 
-/* Holiday credit — switch row (reuses .s3-toggle) */
+/* Day off and holiday credit share the settings switch. */
+.wm2-credit-row.wm2-day-off{
+  width:100%;font:inherit;text-align:start;cursor:pointer;margin-bottom:0;
+  background:var(--bg-glass);
+  transition:background var(--dur-base),border-color var(--dur-base);
+}
+.wm2-day-off .s3-toggle:not(.s3-toggle--on){background:var(--border-strong);}
+.wm2-day-off[aria-checked="true"]{border-color:var(--primary-glow);background:var(--primary-bg);}
+.wm2-day-off[aria-checked="true"] .wm2-credit-lbl{color:var(--text);}
+:root:lang(ar) .wm2-day-off .s3-toggle{scale:-1 1;}
+.wm2-work-fields{
+  display:grid;grid-template-rows:1fr;
+  transition:grid-template-rows var(--dur-slow) var(--ease-standard),opacity var(--dur-base);
+}
+.wm2-work-fields[inert]{grid-template-rows:0fr;opacity:0;}
+.wm2-work-inner{min-height:0;overflow:hidden;}
+.wm2-day-off + .wm2-work-fields .wm2-seg{margin-top:12px;}
+@media (prefers-reduced-motion:reduce){
+  .wm2-work-fields,.wm2-day-off .s3-toggle-knob{transition:none;}
+}
 .wm2-credit-row{
   display:flex;align-items:center;justify-content:space-between;gap:12px;
   background:var(--bg-card2);
@@ -6482,7 +6505,17 @@ body.modal-open .hdr-mini{pointer-events:none;}
 .obx-tagline{font-size:var(--fs-400);color:var(--text-muted);font-weight:500;letter-spacing:-0.005em;margin:0;}
 
 /* Language chips */
-.obx-langs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.obx-langs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;}
+@media(min-width:521px){
+  .obx-col:has(.obx-langs){width:min(100%,520px);}
+}
+@media(max-height:700px){
+  .obx-chrome:empty{min-height:0;padding:env(safe-area-inset-top) 0 0;}
+  .obx-col:has(.obx-langs){padding-block-start:12px;gap:10px;}
+  .obx-hero{padding:0;gap:8px;}
+  .obx-mark{width:52px;height:52px;}
+  .obx-mark svg{width:32px;}
+}
 .obx-lang{
   display:flex;flex-direction:column;align-items:center;gap:6px;
   padding:12px 6px 10px;
@@ -7166,6 +7199,8 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   .wage-notice-actions{grid-column:1/-1;}
   .wage-notice-actions button{flex:1;min-width:0;padding:11px 6px;}
 }
+.s3-wage-card{container-type:inline-size;min-width:0;}
+.s3-wage-card .s3-big-val{font-size:clamp(20px,13cqi,30px);}
 .sw-timeline-scroll{
   /* Horizontal inset gives the active dot's glow (left) and the current row's
      box-shadow (right) room before any clip. Vertical inset is smaller so it
@@ -7177,7 +7212,7 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 /* Only become scrollable (and show the scrollbar + fade mask) when there are
    more than 3 entries — 3 fit without scrolling. */
 .sw-timeline-scroll--scrollable{
-  max-height:calc(3 * 43px + 2 * 7px + 24px);
+  max-height:calc(3 * 46px + 2 * 7px + 24px);
   overflow-y:auto;
   scrollbar-width:thin;
   scrollbar-color:rgba(124,147,255,0.25) transparent;
@@ -7213,11 +7248,11 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   flex:1;
   display:flex;
   align-items:center;
-  gap:8px;
+  gap:4px;
   background:rgba(10,12,30,0.55);
   border:1px solid rgba(255,255,255,0.09);
   border-radius:var(--radius-md);
-  padding:10px 13px;
+  padding-block:6px;padding-inline:12px 5px;
   position:relative;
   overflow:visible;
   min-width:0;
@@ -7262,7 +7297,13 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   box-shadow:0 0 0 3px rgba(124,147,255,0.25),0 0 14px rgba(124,147,255,0.65),0 0 28px rgba(100,120,255,0.3);
 }
 
-.sw-date{font-size:var(--fs-200);color:var(--text-muted);flex-shrink:0;font-weight:500;}
+/* Keep the action at the trailing edge even when the localized date and pay
+   need separate lines. Only the details can wrap. */
+.sw-details{
+  display:flex;flex:1;min-width:0;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;gap:2px 6px;line-height:1.45;
+}
+.sw-date{font-size:var(--fs-200);color:var(--text-muted);font-weight:500;text-wrap:balance;}
 .sw-current-badge{
   font-size:var(--fs-50);font-weight:700;letter-spacing:0.05em;
   background:rgba(124,147,255,0.18);color:rgba(200,195,255,0.95);
@@ -7276,7 +7317,7 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 @media(max-width:600px){
   .sw-current-badge--mobile-only{display:inline-block;}
 }
-.sw-amount{font-size:var(--fs-300);font-weight:700;color:var(--text);margin-inline-start:auto;white-space:nowrap;}
+.sw-amount{font-size:var(--fs-300);font-weight:700;color:var(--text);white-space:nowrap;}
 .sw-row--current .sw-amount{color:#ddd8ff;font-weight:800;}
 
 /* Light mode overrides for wage timeline */
@@ -7320,10 +7361,10 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 /* three-dot menu trigger */
 .sw-three-dot{
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-  width:24px;height:24px;flex-shrink:0;
+  width:32px;height:32px;flex-shrink:0;
   background:none;border:none;cursor:pointer;
   transition:opacity var(--dur-fast);
-  padding:0;margin-inline-start:4px;border-radius:var(--radius-xs);
+  padding:0;border-radius:var(--radius-xs);
 }
 .sw-three-dot span{
   display:block;width:3px;height:3px;border-radius:50%;
@@ -7419,7 +7460,9 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   font-size:clamp(22px,11cqi,32px);font-weight:800;letter-spacing:-0.03em;
   color:var(--text);line-height:1.2;overflow-wrap:anywhere;
 }
-.s3-target-val[data-long="true"]{font-size:clamp(16px,8cqi,22px);}
+.s3-target-val[data-long="true"]{font-size:clamp(15px,7.5cqi,22px);}
+.s3-target-hero:has([data-long="true"]){gap:10px;}
+.s3-target-hero:has([data-long="true"]) .s3-target-ring{width:clamp(78px,36cqi,124px);}
 :lang(ar) .s3-target-val{text-align:right;}
 .s3-target-ring{flex:none;width:clamp(90px,44cqi,124px);}
 .s3-target-ring svg{display:block;width:100%;height:auto;}
@@ -7435,6 +7478,15 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 /* ── Pill grids ── */
 .s3-pill-grid{display:grid;gap:7px;margin-bottom:10px;}
 .s3-pill-grid--3{grid-template-columns:repeat(3,1fr);}
+.s3-presets-label + .s3-pill-grid{
+  container-type:inline-size;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+}
+.s3-pill[data-target-preset]{
+  white-space:nowrap;
+  padding-inline:2px;
+  font-size:clamp(12px,5.6cqi,14px);
+}
 
 .s3-pill{
   padding:9px 6px;
@@ -7478,7 +7530,7 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 /* Unit becomes an inset suffix inside the input instead of a sibling
    competing for row width, so the input itself can span edge-to-edge. */
 .s3-custom-row--full{ position:relative; }
-.s3-custom-row--full .s3-inp--full{ width:100%; padding-right:32px; }
+.s3-custom-row--full .s3-inp--full{ min-width:0; width:100%; padding-right:32px; }
 .s3-custom-row--full .s3-inp-unit{
   position:absolute; right:14px; top:50%; transform:translateY(-50%);
   pointer-events:none;
@@ -10906,9 +10958,21 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   :root:not(:lang(ar)) .ins-comp-head{flex-wrap:wrap;}
 }
 @container (max-width:290px){
-  :root:not(:lang(ar)) .sw-row-glass{padding-inline:7px;gap:5px;}
-  :root:not(:lang(ar)) .sw-date{flex-shrink:1;min-width:0;line-height:1.4;}
-  :root:not(:lang(ar)) .sw-current-badge{display:none;}
+  .sw-row-glass{padding-inline:9px 6px;gap:2px;}
+  .sw-three-dot{width:26px;}
+  .sw-amount{font-size:var(--fs-200);}
+  .sw-details{column-gap:5px;}
+  .sw-current-badge{display:none;}
+}
+/* Use one alignment for the entire timeline when larger wages need two lines. */
+@container (max-width:265px){
+  .sw-timeline--wide .sw-details{flex-direction:column;align-items:flex-start;}
+}
+@container (max-width:360px){
+  .sw-timeline--wide .sw-current-badge{display:none;}
+}
+@container (max-width:223px){
+  .sw-details{flex-direction:column;align-items:flex-start;}
 }
 @container (max-width:340px){
   :root:not(:lang(ar)) .s3-hol-features{grid-template-columns:1fr;gap:7px;}
@@ -10923,7 +10987,7 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 }
 :root:not(:lang(ar)) .s3-hol-header .s3-eyebrow{min-width:0;overflow-wrap:anywhere;}
 :root:not(:lang(ar)) .s3-hol-header{flex-wrap:nowrap;}
-:root:not(:lang(ar)) .sexp-dr-label{white-space:normal;line-height:1.4;}
+:root:lang(ru) .s3-hol-feat{padding-inline:6px;overflow-wrap:anywhere;}
 :root:not(:lang(ar)) .sexp-month-val{overflow-wrap:anywhere;}
 @container (max-width:400px){
   :root:not(:lang(ar)) .sexp-tile{padding-inline:10px;gap:8px;}
@@ -10931,9 +10995,9 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   :root:not(:lang(ar)) .sexp-chip-divider{margin-inline:7px;}
 }
 @container (max-width:300px){
-  :root:not(:lang(ar)) .sexp-dr-row{flex-wrap:wrap;}
-  :root:not(:lang(ar)) .sexp-dr-field{flex-basis:100%;}
-  :root:not(:lang(ar)) .sexp-dr-lang{width:100%;}
+  .sexp-dr-row{flex-wrap:wrap;}
+  .sexp-dr-field{flex-basis:100%;}
+  .sexp-dr-lang{width:100%;}
 }
 :root:not(:lang(ar)) .sexp-chip-lbl{white-space:normal;line-height:1.35;}
 :root:not(:lang(ar)) .exp-preset{white-space:normal;line-height:1.4;}
@@ -10961,16 +11025,19 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 :lang(ar):is(.obx-lang-label,.hdr-dropdown-item span){font-size:14px;}
 :lang(ar) :is(input[type=number],input[type=time],input[type=date],input[type=month],
   input[inputmode=numeric],input[inputmode=decimal],.imm-input,.shm-code,.shm-item-code,
-  .wm2-note-count,.wm2-net,.obx-input-wrap,.ov-num,.stat-progress-bar,.ov-stat4-bar-track,.nsx-times,.nsx-tl,.nsx-pv-shift-v,.stat-pay-ring,.stat-pay-value,.stat-mini-sub,
-  .rs-pay,.asm-row-pay,.sw-amount,.s3-big-val,.obx-preview-val,#wm2-rate,canvas){
+  .wm2-note-count,.wm2-net,.obx-input-wrap,.ov-num,.nsx-times,.nsx-tl,.nsx-pv-shift-v,.stat-pay-ring,.stat-pay-value,.stat-mini-sub,
+  .rs-pay,.asm-row-pay,.sw-amount,.obx-preview-val,#wm2-rate,canvas){
   direction:ltr;
   unicode-bidi:isolate;
 }
+/* Even inside LTR number groups, horizontal meters start at the reading edge. */
+:root[dir="rtl"] :is(.stat-progress-bar,.ov-stat4-bar-track,.ins-comp-bar,.wz-brk-meter,.obx-progress){direction:rtl;}
+:root[dir="rtl"] .obx-seg i::after{transform-origin:right;}
 :lang(ar) :is(.stat-pay-value,.stat-mini-sub,.s3-big-val,.wm2-net){text-align:right;}
 /* Won amounts read LTR. Align them to the same edge as the RTL column heading. */
 :lang(ar) .asm-row-pay{text-align:left;}
 :lang(ar) :is(.obx-start,.obx-next,.obx-back,.obx-finish,.objoin-entry-chev,.objoin-back,#ob-join-confirm)>svg,
-:lang(ar) :is(.sexp-bs-back svg,.fa-chevron-left,.fa-chevron-right,.ovb-cta-arr,.sexp-empty-cta-arr){
+:lang(ar) :is(.sexp-bs-back svg,.sexp-bs-preset-chevron,.fa-chevron-left,.fa-chevron-right,.ovb-cta-arr,.sexp-empty-cta-arr){
   scale:-1 1;
 }
 :lang(ar) :is(.wm2-seg-pill,.ded-seg-pill){
@@ -10990,15 +11057,23 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   font-family:'Inter','Noto Sans Arabic',system-ui,sans-serif;
 }
 :lang(ar) .wm2-disc-chev{scale:-1 1;}
+:lang(ar) .wm2-title{font-size:clamp(17px,5.4vw,22px);line-height:1.5;}
+:lang(ar) .wm2-eff{flex-wrap:wrap;row-gap:3px;}
+:lang(ar) .wm2-eff-val{white-space:nowrap;}
+@media(max-width:480px){
+  :lang(ar) .wm2-sub{flex-direction:column;align-items:start;gap:2px;}
+  :lang(ar) .wm2-sub-dot{display:none;}
+}
 :lang(ar) .wm2-disc--open .wm2-disc-chev{scale:1;}
 :lang(ar) .tab-lb{line-height:1.6;}
-:lang(ar) .sw-amount{margin-left:0;margin-right:auto;}
-/* Keep the wage suffix and numeric presets LTR. The full target reads RTL. */
-:root:lang(ar) .s3-row :is([data-target-preset],.s3-big-unit){
+/* Isolate numeric presets from the Arabic heading. */
+:root:lang(ar) .s3-row [data-target-preset]{
   direction:ltr;
   unicode-bidi:isolate;
 }
-:root:lang(ar) .s3-row .s3-big-unit{margin-left:6px;}
+:root:lang(ar) .s3-big-val{line-height:1.5;white-space:normal;}
+:root:lang(ar) .s3-big-unit{font-size:var(--fs-400);white-space:nowrap;}
+:root:lang(ar) #wm-amount{padding-right:74px;}
 :root:lang(ar) .s3-row .s3-inp--full{
   text-align:right;
   padding-right:36px;
@@ -11140,14 +11215,17 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   :lang(ar) .dc-eff-pill{margin-top:5px;}
 }
 :lang(ar) .hdr-dropdown-item{display:flex;align-items:center;}
+:lang(ar) .smc-item,:lang(ar) .smc-text{align-self:stretch;}
+:lang(ar) .smc-sub{flex:1;line-height:1.5;text-wrap:balance;}
 @media(max-width:420px){
   :lang(ar) .wsb{font-size:10px;padding-inline:1px;}
 }
 
 @media(max-width:380px){
   :lang(ar) .smc-sub{font-size:10px;}
-  :lang(ar) .sw-row-glass{padding-inline:6px;gap:4px;flex-wrap:wrap;}
-  :lang(ar) .sw-current-badge{display:none;}
+  :lang(ar) .smc-item{gap:6px;}
+  :lang(ar) .smc-divider{margin-inline:8px;}
+  :lang(ar) .stat-mini-compact{padding-inline:12px;}
 }
 
 /* Keep comparison values together and let their labels wrap inside the card. */
@@ -11191,13 +11269,34 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   }
   .ov-stat4-foot .ov-stat4-badge i{font-size:12px;}
 }
-:lang(ar) .ov-breakdown-stat-label{line-height:1.5;min-height:3em;}
+:lang(ar) .ov-breakdown-stat-label{line-height:1.5;}
 @media(max-width:380px){
   :lang(ar) .ov-proj-stat{padding-inline:6px;gap:5px;}
   :lang(ar) .ov-breakdown-footer{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;}
-  :lang(ar) .ov-breakdown-stat-label{min-height:0;}
 }
 @media(max-width:400px){
   .ov-stat4-row .ov-stat4-card{padding-inline:8px;}
   .ov-stat4-foot .ov-stat4-delta{padding-inline:4px;gap:2px;}
 }
+
+/* Keep native dialog focus management while using the shared modal and sheet layout. */
+dialog.modal-overlay{
+  margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;color:var(--text);font:inherit;
+}
+dialog.modal-overlay::backdrop{background:transparent;}
+@media(max-width:540px){
+  /* Keep native dialog autofocus from scrolling the sliding sheet into view. */
+  dialog.modal-overlay{overflow:clip;}
+}
+.goal-progress{display:flex;justify-content:space-between;gap:8px;font-size:var(--fs-300);color:var(--text-muted);}
+.goal-progress bdi,.goal-progress output{font-weight:700;color:var(--text);}
+#goal-dialog .stat-progress-bar{margin:9px 0 20px;}
+#goal-dialog .s3-sub-label{display:block;margin-bottom:8px;}
+#goal-dialog .s3-pill-grid{margin-bottom:18px;}
+#goal-dialog .s3-pill{min-height:44px;}
+#goal-dialog .s3-custom-row{margin-bottom:0;}
+#goal-dialog .s3-inp{min-width:0;font-size:var(--fs-500);padding-block:12px;}
+.goal-default{background:none;border:none;font:inherit;color:inherit;cursor:pointer;}
+.goal-default:disabled{cursor:default;opacity:1;}
+.goal-default:enabled{color:var(--primary);text-decoration:underline;text-underline-offset:4px;}
+@media(prefers-reduced-motion:reduce){#goal-dialog .stat-progress-fill{transition:none;}}

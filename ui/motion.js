@@ -1,4 +1,4 @@
-import { numberLocale } from './dom.js';
+import { won } from './dom.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // ui/motion.js — the app's shared animation physics (Phase 8).
 //
@@ -25,6 +25,8 @@ let _statsHeroStartTS=0;
 let _statsHeroRunKey=null;
 export function animateStatsHero(){
   const valEl=document.getElementById('stat-pay-value');
+  const earnedEl=document.getElementById('stat-earned');
+  const plannedEl=document.getElementById('stat-planned');
   const arcEl=document.getElementById('stat-pay-arc');
   const pctEl=document.getElementById('stat-pay-pct');
   if(!valEl&&!arcEl&&!pctEl)return;
@@ -37,6 +39,7 @@ export function animateStatsHero(){
   if(_statsHeroRAF){ cancelAnimationFrame(_statsHeroRAF); _statsHeroRAF=0; }
 
   const netTarget=valEl?parseFloat(valEl.dataset.target)||0:0;
+  const earnedTarget=earnedEl ? Number(earnedEl.dataset.target) : netTarget;
   const pctTarget=arcEl?parseFloat(arcEl.dataset.target)||0
                  :pctEl?parseFloat(pctEl.dataset.target)||0:0;
   const circ=arcEl?parseFloat(arcEl.dataset.circ)||0:0;
@@ -46,6 +49,7 @@ export function animateStatsHero(){
   // one set is visible at a time (CSS), but painting all of them is harmless
   // and keeps whichever is shown in sync. Each stores its own numeric target
   // and decimal-place count (data-dp) so Days stays integer and Hours keeps .1.
+  const french=document.documentElement.lang==='fr';
   const countEls=[...document.querySelectorAll('.stats-hero .stat-count')].map(el=>({
     el, target:parseFloat(el.dataset.target)||0, dp:parseInt(el.dataset.dp)||0
   }));
@@ -58,7 +62,7 @@ export function animateStatsHero(){
   // later data change we start from the previously-shown numbers, so the motion
   // reads as the value smoothly moving to its new amount — up OR down.
   const from = _statsHeroPrev || {
-    net:0, pct:0,
+    net:0, earned:0, pct:0,
     counts:countEls.map(()=>0),
     bars:barEls.map(()=>0)
   };
@@ -74,7 +78,14 @@ export function animateStatsHero(){
   const paint=(prog)=>{
     const net=lerp(from.net,netTarget,prog);
     const pct=lerp(from.pct,pctTarget,prog);
-    if(valEl)valEl.textContent='₩'+Math.round(net).toLocaleString(numberLocale());
+    const roundedNet=Math.round(net);
+    if(valEl)valEl.textContent=won(roundedNet);
+    if(earnedEl && plannedEl){
+      // Use the same spring and keep the displayed amounts additive on every frame.
+      const earned=Math.round(lerp(from.earned,earnedTarget,prog));
+      earnedEl.textContent=won(earned);
+      plannedEl.textContent=won(roundedNet-earned);
+    }
     if(arcEl){
       const dash=(Math.min(pct,100)/100)*circ;
       arcEl.setAttribute('stroke-dasharray',dash+' '+(circ-dash));
@@ -83,7 +94,8 @@ export function animateStatsHero(){
     for(let i=0;i<countEls.length;i++){
       const c=countEls[i];
       const v=lerp(fromCount(i),c.target,prog);
-      c.el.textContent=c.dp?v.toFixed(c.dp):Math.round(v).toString();
+      const text=c.dp?v.toFixed(c.dp):Math.round(v).toString();
+      c.el.textContent=french?text.replace('.',','):text;
     }
     for(let i=0;i<barEls.length;i++){
       const b=barEls[i];
@@ -94,7 +106,7 @@ export function animateStatsHero(){
 
   // Snapshot the final state so the NEXT run can start from here.
   const commit=()=>{ _statsHeroPrev={
-    net:netTarget, pct:pctTarget,
+    net:netTarget, earned:earnedTarget, pct:pctTarget,
     counts:countEls.map(c=>c.target),
     bars:barEls.map(b=>b.target)
   }; };
@@ -106,7 +118,7 @@ export function animateStatsHero(){
   // final rather than animating a second time. Same rule collapses the startup
   // double-render and redundant rAF batches.
   const miniKey=countEls.map(c=>c.target).join(',')+'#'+barEls.map(b=>b.target).join(',');
-  const key=netTarget+'|'+pctTarget+'|'+miniKey;
+  const key=netTarget+'|'+earnedTarget+'|'+pctTarget+'|'+miniKey;
 
   const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 

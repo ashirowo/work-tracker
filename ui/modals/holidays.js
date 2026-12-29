@@ -36,7 +36,7 @@ export function buildAllHolidaysModal(ctx) {
       <div class="hol-modal-dot"></div>
       <div class="hol-modal-date">
         <span class="hol-modal-dow">${dow}</span>
-        <span class="hol-modal-mday">${monthDay(mo, day)}</span>
+        <span class="hol-modal-mday">${monthDay(mo, day)}${lang==='ar' && ds.slice(0,4)!==td.slice(0,4)?' '+ds.slice(0,4):''}</span>
       </div>
       <div class="hol-modal-name">${holName(ds)}</div>
       <div class="hol-modal-right">

@@ -38,7 +38,9 @@ export function buildModal(ctx){
       <button type="button" class="cal-nav day-arrow" id="m-prev" aria-label="${t('prevDay')}">
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
       </button>
-      <div class="wm-header-text" aria-live="polite" aria-atomic="true"></div>
+      <div class="wm-header-text">
+        <div class="day-current" aria-live="polite" aria-atomic="true"></div>
+      </div>
       <button type="button" class="cal-nav day-arrow" id="m-next" aria-label="${t('nextDay')}">
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
       </button>
@@ -65,7 +67,8 @@ export function buildModal(ctx){
   attachSheetGestures(ov,closeModal);
   panel.focus({preventScroll:true});
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let transition;
+  const heading=ov.querySelector('.day-current');
+  let transitions=[];
   function adjacent(step){
     const next=pd(S.modal.date);
     next.setDate(next.getDate()+step);
@@ -75,13 +78,32 @@ export function buildModal(ctx){
     if(ov.classList.contains('closing')) return;
     // Keep the header and footer stationary across different day types.
     if(!panel.style.height) panel.style.height=panel.offsetHeight+'px';
+    const direction=(key>S.modal.date ? 1 : -1)*(document.documentElement.dir==='rtl' ? -1 : 1);
+    for(const animation of transitions) animation.cancel();
+    ov.querySelector('.day-outgoing')?.remove();
+    // Keep only the outgoing caption. The form and live region switch immediately.
+    const outgoing=reduced.matches ? null : heading.cloneNode(true);
     S.modal.date=key;
     S.modal.existing=getLogs()[key]||null;
     capture=renderDay(ctx,ov,scroller,drafts.get(key),afterSave);
     drafts.delete(key);
-    transition?.cancel();
-    if(!reduced.matches){
-      transition=scroller.animate([{opacity:.75},{opacity:1}],{duration:140,easing:'ease-out'});
+    if(outgoing){
+      outgoing.className='day-outgoing';
+      outgoing.removeAttribute('aria-live');
+      outgoing.setAttribute('aria-hidden','true');
+      outgoing.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
+      heading.after(outgoing);
+      const exit=outgoing.animate([
+        {transform:'translateX(0)',opacity:1},
+        {transform:`translateX(${-direction*32}%)`,opacity:0}
+      ],{duration:140,easing:'ease-in',fill:'forwards'});
+      exit.onfinish=()=>outgoing.remove();
+      const enter=(el,offset,opacity,duration,delay)=>el.animate([
+        {transform:`translateX(${offset})`,opacity},
+        {transform:'translateX(0)',opacity:1}
+      ],{duration,delay,fill:'backwards',easing:'cubic-bezier(.22,.8,.25,1)'});
+      transitions=[exit,enter(heading,direction*32+'%',0,360,140),
+        enter(scroller,direction*18+'px',.5,380,0)];
     }
   }
   function move(step){
@@ -307,7 +329,7 @@ function renderDay(ctx,ov,scroller,saved,afterSave){
     <button id="m-shift-double" class="shift-tog${ms.shift==='double'?' shift-tog-on-double':''}" role="radio" aria-checked="${ms.shift==='double'}"><i class="fa-solid fa-rotate"></i> ${t('doubleShift')}</button>
   </div>`;
 
-  ov.querySelector('.wm-header-text').innerHTML=`<div class="wm2-eyebrow"><span id="m-plan-label">${t('planShift')} · </span>${dn[dw]}${S.lang==='ar'?'':' · '+dObj.getFullYear()}</div>
+  ov.querySelector('.day-current').innerHTML=`<div class="wm2-eyebrow"><span id="m-plan-label">${t('planShift')} · </span>${dn[dw]}${S.lang==='ar'?'':' · '+dObj.getFullYear()}</div>
         <h3 class="wm2-title" id="day-heading">${monthDay(mn[dObj.getMonth()], dObj.getDate())}${S.lang==='ar'?' '+dObj.getFullYear():''}</h3>`;
   scroller.innerHTML=`
     <div class="wm2-badges">${badges}</div>

@@ -167,7 +167,9 @@ async function reconcile() {
     }
     if (window._appBridge) { location.reload(); return; }
   }
-  if (!equalData(next, current)) window._appBridge?.refreshSyncedData();
+  if (!equalData(next, current)) window._appBridge?.refreshSyncedData(
+    Object.keys(SYNC_KEYS).filter(key=>!equalData(next[key],current[key]))
+  );
   if (!equalData(next, result.merged)) scheduleSync();
   else status('synced');
 }

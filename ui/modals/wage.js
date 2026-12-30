@@ -16,9 +16,8 @@ export function buildWageModal(ctx){
   const closeWageModal=(changed, afterClose)=>{
     animateModalClose('#wage-modal-ov', () => {
       document.body.classList.remove('modal-open');
-      const refresh = changed || S.wageModal?.refreshOnClose;
       S.wageModal=null;
-      if(refresh) render();
+      render(changed ? 'wages' : []);
       afterClose?.();
     });
   };
@@ -54,7 +53,7 @@ export function buildWageModal(ctx){
           const current = getWages();
           if (current.some(w => w.date === entry.date)) return;
           saveWages([...current, removed].sort((a,b) => a.date.localeCompare(b.date)));
-          render();
+          render('wages');
         });
       });
     });

@@ -1530,8 +1530,9 @@ body.modal-open .hdr-mini{pointer-events:none;}
   -webkit-backdrop-filter:blur(20px) saturate(150%);
   display:grid;
   grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:1fr auto;
   align-items:center;
-  gap:12px 18px;
+  column-gap:18px;
   position:relative;
   overflow:hidden;
 }
@@ -1588,9 +1589,21 @@ body.modal-open .hdr-mini{pointer-events:none;}
   width:fit-content;
 }
 .stat-pay-delta--neg{ color:var(--danger);background:var(--danger-bg); }
+/* Keep both optional pay rows on the same timing when switching months. */
+.pay-fold{grid-column:1/-1;}
+.pay-fold,.pay-delta-fold{
+  display:grid;grid-template-rows:1fr;
+  transition:grid-template-rows 360ms cubic-bezier(.37,0,.25,1),opacity 220ms ease 70ms;
+}
+:is(.pay-fold,.pay-delta-fold)[aria-hidden="true"]{
+  grid-template-rows:0fr;opacity:0;pointer-events:none;
+  transition-delay:0ms;
+}
+.pay-fold-inner{min-height:0;overflow:hidden;}
+@media(prefers-reduced-motion:reduce){.pay-fold,.pay-delta-fold{transition:none;}}
 .pay-breakdown{
-  grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;
-  border-top:1px solid var(--border-strong);padding-top:12px;margin:0;
+  display:grid;grid-template-columns:1fr 1fr;
+  border-top:1px solid var(--border-strong);padding-top:12px;margin:12px 0 0;
 }
 .pay-breakdown > div{display:flex;flex-direction:column;justify-content:space-between;gap:5px;}
 .pay-breakdown > div+div{border-inline-start:1px solid var(--border-strong);padding-inline-start:24px;}
@@ -1622,6 +1635,8 @@ body.modal-open .hdr-mini{pointer-events:none;}
 .stat-pay-ring:is(:hover,:focus-visible) .goal-pencil{background:var(--primary);color:white;}
 .stat-pay-ring:focus-visible{outline:2px solid var(--primary);outline-offset:3px;}
 .stat-pay-ring > svg{ filter:var(--ring-glow); }
+.stat-pay-ring.is-reached{--ring-glow:drop-shadow(0 0 8px color-mix(in srgb,var(--success) 36%,transparent));}
+.stat-pay-ring.is-reached .goal-amount{fill:color-mix(in srgb,var(--success) 55%,var(--text));}
 
 /* ── Hero settle pulse ──
    Fired by heroSettlePulse() the moment the count-up spring lands: a single
@@ -1860,7 +1875,7 @@ body.modal-open .hdr-mini{pointer-events:none;}
 }
 
 @media(min-width:721px) and (max-width:840px){
-  .stat-pay-card{padding:18px 20px;gap:12px;}
+  .stat-pay-card{padding:18px 20px;column-gap:12px;}
   .stat-pay-value{font-size:clamp(28px,4.4vw,36px);}
   .stat-pay-ring > svg{width:108px;height:108px;}
 }
@@ -1868,14 +1883,14 @@ body.modal-open .hdr-mini{pointer-events:none;}
   .stats-hero{grid-template-columns:1fr;grid-template-rows:auto auto;}
   .stat-mini-col{display:none;}
   .stat-mini-compact{display:flex;}
-  .stat-pay-card{padding:20px;gap:10px;}
+  .stat-pay-card{padding:20px;column-gap:10px;}
   .stat-pay-label{font-size:var(--fs-50);margin-bottom:9px;}
   .stat-pay-value{font-size:clamp(20px,6.4vw,28px);margin-bottom:8px;}
   .stat-pay-delta{font-size:var(--fs-100);}
   .stat-pay-ring > svg{width:94px;height:94px;}
   .goal-pencil{width:26px;height:26px;bottom:1px;right:1px;}
   .goal-pencil svg{width:13px;height:13px;}
-  .pay-breakdown{padding-top:12px;}
+  .pay-breakdown{margin-top:10px;}
   .pay-breakdown > div+div{padding-inline-start:14px;}
   .pay-breakdown dt{font-size:var(--fs-200);}
   .pay-breakdown dd{font-size:16px;}
@@ -11369,9 +11384,36 @@ dialog.modal-overlay::backdrop{background:transparent;}
   /* Keep native dialog autofocus from scrolling the sliding sheet into view. */
   dialog.modal-overlay{overflow:clip;}
 }
-.goal-progress{display:flex;justify-content:space-between;gap:8px;font-size:var(--fs-300);color:var(--text-muted);}
-.goal-progress bdi,.goal-progress output{font-weight:700;color:var(--text);}
-#goal-dialog .stat-progress-bar{margin:9px 0 20px;}
+.goal-progress{
+  --goal-accent:var(--primary);
+  --goal-tip:#ae8aff;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:16px 18px;margin-bottom:20px;border-radius:18px;
+  background:linear-gradient(115deg,color-mix(in srgb,var(--goal-accent) 5%,transparent),color-mix(in srgb,var(--goal-accent) 11%,transparent));
+  border:1px solid color-mix(in srgb,var(--goal-accent) 17%,transparent);
+  font-variant-numeric:tabular-nums;
+}
+.stat-pay-ring.is-reached,.goal-progress.is-reached{--goal-accent:var(--success);--goal-tip:#38d6ce;}
+.goal-earnings{min-width:0;container-type:inline-size;flex:1;}
+.goal-caption,.goal-balance{font-size:var(--fs-300);color:color-mix(in srgb,var(--text-muted) 78%,var(--text));}
+.goal-earned{
+  display:block;width:fit-content;max-width:100%;margin:4px 0 8px;
+  font-size:clamp(17px,12cqi,29px);line-height:1.2;font-weight:750;letter-spacing:-.035em;
+  overflow-wrap:anywhere;
+}
+.goal-balance{display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px;line-height:1.4;}
+.goal-balance bdi{font-weight:700;color:var(--text);}
+.goal-balance bdi:empty,.goal-progress:not(.is-reached) .goal-balance svg{display:none;}
+.is-reached .goal-balance,.is-reached .goal-balance bdi{color:var(--success);}
+:root[data-theme="light"] .is-reached .goal-balance,:root[data-theme="light"] .is-reached .goal-balance bdi{color:#08764e;}
+.goal-meter{position:relative;display:grid;place-items:center;width:clamp(62px,19vw,82px);color:var(--goal-accent);}
+.goal-meter svg{display:block;width:100%;height:auto;}
+.goal-meter output{position:absolute;color:var(--text);font-size:clamp(14px,4vw,17px);font-weight:750;letter-spacing:-.03em;}
+.goal-arc{transition:stroke-dashoffset .38s cubic-bezier(.2,.7,.25,1),opacity .2s;}
+@media(max-width:380px){
+  .goal-progress{padding:13px 12px;gap:8px;}
+  .goal-balance{font-size:12px;}
+}
 #goal-dialog .s3-sub-label{display:block;margin-bottom:8px;}
 #goal-dialog .s3-pill-grid{margin-bottom:18px;}
 #goal-dialog .s3-pill{min-height:44px;}
@@ -11380,4 +11422,4 @@ dialog.modal-overlay::backdrop{background:transparent;}
 .goal-default{background:none;border:none;font:inherit;color:inherit;cursor:pointer;}
 .goal-default:disabled{cursor:default;opacity:1;}
 .goal-default:enabled{color:var(--primary);text-decoration:underline;text-underline-offset:4px;}
-@media(prefers-reduced-motion:reduce){#goal-dialog .stat-progress-fill{transition:none;}}
+@media(prefers-reduced-motion:reduce){#goal-dialog .goal-arc{transition:none;}}

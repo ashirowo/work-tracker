@@ -34,11 +34,11 @@ import { buildModal } from './ui/modals/day-log.js';
 import { buildWorkplaceModal, buildShareModal, buildImportModal } from './ui/modals/workplace-share.js';
 import { initOnboarding } from './onboarding/onboarding.js';
 import { animateStatsHero, initCardTilt } from './ui/motion.js';
-import { initTabPager, pagerSwitch } from './ui/tab-pager.js';
+import { initTabPager, pagerSwitch, restorePane } from './ui/tab-pager.js';
 import { buildCal, wireCalendar, updateHolSeps } from './ui/views/calendar.js';
-import { buildOverview, wireOverview, dropOverview } from './ui/views/overview.js';
+import { buildOverview, wireOverview, refreshOverviewCharts, dropOverview } from './ui/views/overview.js';
 import { buildSettings, wireSettings } from './ui/views/settings.js';
-import { initHeader, buildHeaderHTML, buildStats, attachHeaderListeners, updateSyncUI, updateOfflineBanner, startSyncTicker } from './ui/header.js';
+import { refreshHeaderTheme, initHeader, buildHeaderHTML, buildStats, attachHeaderListeners, updateSyncUI, updateOfflineBanner, startSyncTicker } from './ui/header.js';
 
 // ── App signature footer ─────────────────────────────────────────────────────
 const APP_VERSION = 'v2.3.3';
@@ -56,7 +56,7 @@ function appFooter(){
 
 // Auth changes reload the page so dialogs and drafts stay with their owner.
 const CURRENT_USER = currentAccount();
-function refreshSyncedData(){
+function refreshSyncedData(fields){
   S.lang = normLang(ld('wt4_lang','ko'));
   S.theme = ld('wt4_theme','dark');
   S.taxRate = ld('wt4_tax_rate',DEFAULT_TAX);
@@ -64,7 +64,7 @@ function refreshSyncedData(){
   S.targetDefaults = ld('wt4_target_defaults',{});
   S.monthlyTargets = ld('wt4_monthly_targets',{});
   S.targetSalary = ld('wt4_target_salary',DEFAULT_SALARY_TARGET);
-  render();
+  render(fields);
 }
 window._appBridge = { refreshSyncedData, updateSyncUI };
 
@@ -79,7 +79,7 @@ let HOL_KO_DYN = {};  // "YYYY-MM-DD" → Korean name (dateName from API)
 const HOL_SVC = createHolidayService({
   holidays: HOLIDAYS,
   holidaysKo: HOL_KO_DYN,
-  onUpdate: () => render(),
+  onUpdate: () => render('holidays'),
 });
 
 // Seed the cache synchronously on startup (zero network, zero flicker).
@@ -285,9 +285,6 @@ function t(k,...a){const fn=(TR[S.lang]||TR.en)[k];return typeof fn==='function'
 // inline message inside the card. Call sites may pass either a ready-made
 // message string (e.g. t('wageSaved')) or one of the keys mapped below.
 //
-// We also re-render here so the rest of the UI (hero stats, the holiday
-// switch, etc.) immediately reflects the change that was just saved — every
-// caller of showSuccess() has just mutated state and expects a refresh.
 const _SUCCESS_MSG={
   taxRate:   ()=>t('taxRateSaved'),
   insurance: ()=>t('insuranceSaved'),
@@ -296,7 +293,6 @@ const _SUCCESS_MSG={
 };
 function showSuccess(val){
   const msg=_SUCCESS_MSG[val]?_SUCCESS_MSG[val]():val;
-  render();
   if(msg) showSnackbar(msg);
 }
 
@@ -342,7 +338,7 @@ function modalCtx(){
 }
 // The workplace editor / share / import modals' surface (profile-centric).
 function wpShareCtx(){
-  return { S, render, sv, getProfile, isHolAuto, getActiveDeductionPct, getDeductionNoun,
+  return { S, render:()=>render('profile'), sv, getProfile, isHolAuto, getActiveDeductionPct, getDeductionNoun,
            storedPatternIsFixedDay, ruleRowsHTML, currentUser: () => CURRENT_USER };
 }
 // Open the day-log modal for a date (calendar cells, log-edit, Overview CTA).
@@ -354,6 +350,9 @@ function openDayModal(date){ S.modal={date, existing:getLogs()[date]||null}; bui
 // tab row and the calendar untouched. animateStatsHero() then tweens from the
 // numbers already on screen to the new month's (see _statsHeroPrev), so the
 // figures travel with the grid rather than snapping when it lands.
+// Compare pristine markup, since animations and tilt modify the live cards.
+let statsSnapshot;
+function statCards(root){return root.querySelectorAll('.stat-pay-label,.stat-pay-value,.pay-delta-fold,.stat-pay-ring,.pay-fold,.stat-mini-card,.smc-item');}
 function refreshStats(){
   const hero=document.querySelector('.stats-hero');
   if(!hero)return;
@@ -361,8 +360,27 @@ function refreshStats(){
   tmp.innerHTML=buildStats();
   const fresh=tmp.firstElementChild;
   if(!fresh)return;
-  hero.replaceWith(fresh);
-  requestAnimationFrame(animateStatsHero);
+  const previous=statCards(statsSnapshot);
+  const live=statCards(hero);
+  const next=statCards(fresh);
+  const changed=Array.from(next,(card,i)=>!card.isEqualNode(previous[i]));
+  if(!changed.some(Boolean))return;
+  statsSnapshot=fresh.cloneNode(true);
+  next.forEach((card,i)=>{
+    if(!changed[i])return;
+    if(card.matches('.pay-delta-fold')){
+      // Keep the outgoing comparison in place while the row folds closed.
+      // On entry, install the new amount before expanding the same row.
+      const delta=card.querySelector('.stat-pay-delta');
+      if(delta) live[i].querySelector('.pay-fold-inner').replaceChildren(delta);
+      live[i].setAttribute('aria-hidden',card.getAttribute('aria-hidden'));
+    }else if(card.matches('.pay-fold')){
+      // Preserve the live grid so a second month change can reverse the transition.
+      live[i].setAttribute('aria-hidden',card.getAttribute('aria-hidden'));
+      live[i].querySelector('#stat-earned').dataset.target=card.querySelector('#stat-earned').dataset.target;
+    }else live[i].replaceWith(card);
+  });
+  animateStatsHero();
   initCardTilt();   // idempotent; the cards it was bound to are gone
 }
 // The Calendar view's surface.
@@ -380,7 +398,7 @@ function overviewCtx(){
 // The onboarding flow's surface. openImportModal wraps the
 // grandfathered-user join link so onboarding needn't know wpShareCtx.
 function onboardingCtx(){
-  return { S, render, ld, sv, today, prefetchHolidays, flagImg, DEFAULT_TAX,
+  return { S, render:()=>render('full'), ld, sv, today, prefetchHolidays, flagImg, DEFAULT_TAX,
            currentUser: () => CURRENT_USER,
            openImportModal: (prefill, opts) => buildImportModal(wpShareCtx(), prefill, opts) };
 }
@@ -392,7 +410,7 @@ function settingsCtx(){
            getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, earningsForRender,
            getTaxPct, isHolAuto, getWage,
            getDeductionMode, getInsurance, careRateOfGross, insuranceRate,
-           rulesRows, getUpcomingHolidays, buildStats, wizT,
+           rulesRows, getUpcomingHolidays, refreshStats, wizT,
            HOLIDAYS, appFooter, showSuccess, switchTab,
            openWorkplace: () => buildWorkplaceModal(wpShareCtx()),
            openShare:     () => buildShareModal(wpShareCtx()),
@@ -408,14 +426,24 @@ function headerCtx(){
 }
 
 // ── Render ────────────────────────────────────────────────────────────────────
-function render(){
-  applyTheme();
-  applyLanguage(S.lang);
+// A pane is built from current data when mounted. Only update mounted views.
+const pendingChanges=new Set();
+function render(fields=[]){
+  // Opening an editor alone does not invalidate the underlying page.
+  for(const field of [fields].flat()) pendingChanges.add(field);
   // If a modal is open, don't rebuild #app — the modal is self-contained.
   // Rebuilding #app while a modal is open re-stacks event listeners and
   // causes the page to visually flash behind the overlay.
-  const modalOpen = !!(S.modal || S.wageModal || S.resetModal || document.getElementById('all-shifts-ov'));
+  const modalOpen = !!(S.modal || S.wageModal || S.resetModal);
   if(!modalOpen){
+    const changes=new Set(pendingChanges);
+    pendingChanges.clear();
+    if(document.getElementById('tab-track') && !changes.has('full') && !changes.has('lang')){
+      if(changes.size) refreshViews(changes);
+      return;
+    }
+    applyTheme();
+    applyLanguage(S.lang);
     _headerBound=false;   // header nodes are about to be recreated
     // A full render outranks a swipe in flight: the pages it was moving are
     // about to leave the document, so the flag they would have cleared has to
@@ -425,18 +453,16 @@ function render(){
     attachListeners();
   }
   // Sync and holiday fetches can finish mid-edit. Keep the live inputs
-  // and focus, then refresh the page behind the editor when it closes.
+  // and focus, then flush pending changes when the editor closes.
   if(S.modal){
     if(S.modal.refreshPreview){
-      S.modal.refreshOnClose=true;
       S.modal.refreshPreview();
     }else buildModal(modalCtx());
   }
   if(S.wageModal){
-    if(document.getElementById('wage-modal-ov')) S.wageModal.refreshOnClose=true;
-    else buildWageModal(modalCtx());
+    if(!document.getElementById('wage-modal-ov')) buildWageModal(modalCtx());
   }
-  if(S.resetModal)buildResetModal(modalCtx());
+  if(S.resetModal && !document.getElementById('reset-modal-ov'))buildResetModal(modalCtx());
   updateOfflineBanner();
 }
 
@@ -516,7 +542,7 @@ function buildTabContent(tab){
 function wireTabContent(tab){
   if(tab==='overview') wireOverview(overviewCtx());
   else if(tab==='calendar') wireCalendar(calendarCtx());
-  else wireSettings(settingsCtx());
+  else document.querySelector('[data-pane="settings"]').refreshSettings=wireSettings(settingsCtx());
   updateHolSeps();
   // Desktop glass-card tilt/glare — idempotent (data-tilt-bound guard).
   initCardTilt();
@@ -554,7 +580,7 @@ function switchTab(tab){
   if(S.tab===tab) return;
   _tabSwitching=true;
   // Only a missing region gets here; the pager handles every other case itself.
-  if(!pagerSwitch(tab)){ S.tab=tab; _tabSwitching=false; render(); syncNavigation?.(); }
+  if(!pagerSwitch(tab)){ S.tab=tab; _tabSwitching=false; render('full'); syncNavigation?.(); }
 }
 
 // The page has landed (or a swipe was put back, and `tab` is the one we never
@@ -655,7 +681,7 @@ function storedPatternIsFixedDay(){
 // controls, portals, and document-level handlers). Those must bind exactly once
 // per full render; otherwise switchTab()'s re-attach would stack duplicates.
 let _headerBound=false;
-function attachListeners(){
+function wireNotice(){
   function dismissIncrease(){
     accountStorage.removeItem('wt4_wage_notice_2027');
     document.querySelector('.wage-notice')?.remove();
@@ -666,6 +692,44 @@ function attachListeners(){
     const idx=increaseIndex();
     if(idx>=0){ S.wageModal={mode:'edit',idx}; render(); }
   });
+}
+
+function refreshViews(changes){
+  if(changes.has('theme')){
+    applyTheme();
+    refreshHeaderTheme();
+  }
+  if(changes.has('wages')){
+    document.querySelector('.wage-notice')?.remove();
+    document.querySelector('.stats-hero')?.insertAdjacentHTML('beforebegin',wageNotice());
+    wireNotice();
+  }
+  const earnings=['logs','shifts','wages','profile','holAuto','holidays','day'];
+  const pay=earnings.some(key=>changes.has(key)) ||
+    ['taxRate','insurance','dedMode','targetDefaults','targetSalary','monthlyTargets'].some(key=>changes.has(key));
+  if(pay) refreshStats();
+  for(const pane of document.querySelectorAll('#tab-track > .tabpane')){
+    const tab=pane.dataset.pane;
+    if(tab==='settings'){
+      pane.refreshSettings(changes);
+      continue;
+    }
+    if(tab==='overview' && !pay){
+      if(changes.has('theme')) refreshOverviewCharts();
+      continue;
+    }
+    if(tab==='calendar' && !changes.has('weekStart') && !changes.has('day')){
+      if(earnings.some(key=>changes.has(key))) pane.querySelector('.cal-card').refreshDays();
+      continue;
+    }
+    pane.innerHTML=buildTabContent(tab);
+    wireTabContent(tab);
+  }
+}
+
+function attachListeners(){
+  statsSnapshot=document.querySelector('.stats-hero').cloneNode(true);
+  wireNotice();
   // The active page's own listeners and after-injection passes — the Overview's
   // entrance/count-up motion and charts, the Calendar's month nav and day cells,
   // or the Settings cards. The pager calls this same function for a page it is
@@ -723,6 +787,7 @@ document.addEventListener('click', event => {
     else S.monthlyTargets[month] = amount;
     sv('wt4_monthly_targets', S.monthlyTargets);
     scheduleSync();
+    render('monthlyTargets');
     showSuccess('targetSalary');
   }});
 });
@@ -786,13 +851,12 @@ if(!CURRENT_USER && accountStorage.getItem('wt4_onboarding')==='done' && !ld('wt
 })();
 
 // Normal startup (only reached if onboarding is already done)
-render();
+render('full');
 syncNavigation = initMobileBack({
   getTab: () => S.tab,
   restoreTab: tab => {
     if (!TAB_ORDER.includes(tab)) return;
-    S.tab = tab;
-    render();
+    restorePane(tab);
   },
   promptExit: () => showSnackbar(t('backToExit'), {type:'undo', duration:2000}),
 });
@@ -815,7 +879,7 @@ function checkLocalDay(){
     S.calM=now.getMonth();
   }
   displayedDay=next;
-  render();
+  render('day');
 }
 checkLocalDay();
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) checkLocalDay(); });

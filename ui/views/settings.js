@@ -29,7 +29,6 @@ import { hasWorkedBy } from '../../domain/log-entries.js';
 import { liveGrossIn } from '../../domain/earnings.js';
 import { DEFAULT_INSURANCE } from '../../domain/deductions.js';
 import { ruleRowsHTML } from '../icons.js';
-import { animateStatsHero } from '../motion.js';
 import { buildRows, exportCSV, exportPDF, monthsWithData as expMonthsWithData } from '../../export.js';
 
 // Bound from ctx on each render/wire:
@@ -37,14 +36,14 @@ let S, t, render, sv, scheduleSync, today,
     getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, earningsForRender,
     getTaxPct, isHolAuto, getWage,
     getDeductionMode, getInsurance, careRateOfGross, insuranceRate,
-    rulesRows, getUpcomingHolidays, buildStats, wizT,
+    rulesRows, getUpcomingHolidays, refreshStats, wizT,
     HOLIDAYS, appFooter, showSuccess, switchTab,
     openWorkplace, openShare, openImport, openAllHolidays;
 const bind = ctx => ({ S, t, render, sv, scheduleSync, today,
     getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, earningsForRender,
     getTaxPct, isHolAuto, getWage,
     getDeductionMode, getInsurance, careRateOfGross, insuranceRate,
-    rulesRows, getUpcomingHolidays, buildStats, wizT,
+    rulesRows, getUpcomingHolidays, refreshStats, wizT,
     HOLIDAYS, appFooter, showSuccess, switchTab,
     openWorkplace, openShare, openImport, openAllHolidays } = ctx);
 
@@ -75,13 +74,8 @@ function holidayBadge(enabled){
   return t(enabled?'holStatusEnabled':'holStatusDisabled');
 }
 
-export function buildSettings(ctx){
-  bind(ctx);
+function wageTimeline(){
   const wages=getWages();
-  const taxPct=getTaxPct();
-  const rules=rulesRows();
-  const holA=isHolAuto();
-  const weekStart=S.weekStart;
   const currentWage=getWage();
 
   // ── Wage timeline rows (newest first) ────────────────────────────────────
@@ -111,7 +105,52 @@ export function buildSettings(ctx){
     </div>`;
   }).join('');
 
-  const wageFormHTML='';
+  return `<div class="s3-big-val">${S.lang==='ar'?currentWage.toLocaleString('en-US'):won(currentWage)}<span class="s3-big-unit">${S.lang==='ar'?' '+t('hourlyWageUnit'):t('perHourUnit')}</span></div>
+      <div class="s3-sub-label sw-history-label" style="margin-top:14px;margin-bottom:8px;">${t('wageHistoryLabel')}</div>
+      <div class="sw-timeline-scroll${wages.length>3?' sw-timeline-scroll--scrollable':''}"><div class="sw-timeline${wages.some(w=>w.amount>=100000)?' sw-timeline--wide':''}">${wageRows}</div></div>`;
+}
+
+function upcomingHTML(){
+  const upcoming = getUpcomingHolidays(3);
+  if(!upcoming.length) return '';
+  const tr2 = TR[S.lang] || TR.en;
+  const rows = upcoming.map(({ds, name, diffDays}, i) => {
+    const d = pd(ds);
+    const dow = (S.lang==='ar'?tr2.dn:tr2.dh||TR.en.dh)[d.getDay()];
+    const mo  = (tr2.mn||TR.en.mn)[d.getMonth()];
+    return `<div class="s3-hol-upc-row${i < upcoming.length-1 ? '' : ' s3-hol-upc-row--last'}">
+      <div class="s3-hol-upc-timeline">
+        <div class="s3-hol-upc-dot"></div>
+        ${i < upcoming.length-1 ? '<div class="s3-hol-upc-line"></div>' : ''}
+      </div>
+      <div class="s3-hol-upc-info">
+        <div class="s3-hol-upc-name">${name}</div>
+        <div class="s3-hol-upc-date">${dow}${S.lang==='ar'?'،':','} ${monthDay(mo, d.getDate())}${S.lang==='ar' && ds.slice(0,4)!==today().slice(0,4)?' '+d.getFullYear():''}</div>
+      </div>
+      <div class="s3-hol-upc-right">
+        <span class="s3-hol-upc-pill">${t('holInDays', diffDays)}</span>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="s3-hol-upc-section">
+    <div class="s3-hol-upc-eyebrow">${t('holUpcomingCredits')}</div>
+    <div class="s3-hol-upc-list">${rows}</div>
+    <button class="s3-hol-view-all" id="hol-view-all-btn">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      ${t('holViewUpcoming')}
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+    </button>
+  </div>`;
+}
+
+export function buildSettings(ctx){
+  bind(ctx);
+
+  const taxPct=getTaxPct();
+  const rules=rulesRows();
+  const holA=isHolAuto();
+  const weekStart=S.weekStart;
+
 
   // ── Deductions (tax vs 4대 보험 insurance mode) ────────────────────────────
   const dedMode=getDeductionMode();          // 'tax' | 'insurance'
@@ -148,9 +187,7 @@ export function buildSettings(ctx){
         <span>${t('wageCardTitle').toUpperCase()}</span>
       </div>
       <div class="s3-sub-label">${t('wageCurrentLabel')}</div>
-      <div class="s3-big-val">${S.lang==='ar'?currentWage.toLocaleString('en-US'):won(currentWage)}<span class="s3-big-unit">${S.lang==='ar'?' '+t('hourlyWageUnit'):t('perHourUnit')}</span></div>
-      <div class="s3-sub-label" style="margin-top:14px;margin-bottom:8px;">${t('wageHistoryLabel')}</div>
-      <div class="sw-timeline-scroll${wages.length>3?' sw-timeline-scroll--scrollable':''}"><div class="sw-timeline${wages.some(w=>w.amount>=100000)?' sw-timeline--wide':''}">${wageRows}</div></div>
+      ${wageTimeline()}
       <button class="sw-add-btn" id="show-wage-add-form">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         ${t('wageAddNew')}
@@ -319,6 +356,26 @@ export function buildSettings(ctx){
     </div>
   </div><!-- /s1-row -->
 
+  <div class="s3-card s3-calendar">
+    <div class="sr-header-left">
+      <div class="s3-icon-badge s3-icon-badge--purple s3-icon-badge--lg">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18M8 15h2"/></svg>
+      </div>
+      <div>
+        <div class="sr-header-title">${t('tabCal')}</div>
+        <div id="week-start-label">${t('weekStartsOn')}</div>
+      </div>
+    </div>
+    <div class="ded-seg" id="week-start" role="radiogroup" aria-labelledby="week-start-label">
+      <div class="ded-seg-pill" aria-hidden="true"></div>
+      ${t('dn').slice(0,2).map((name,i)=>`
+        <label class="ded-tog">
+          <input type="radio" name="week-start" value="${i}"${i===weekStart?' checked':''}>
+          ${name}
+        </label>`).join('')}
+    </div>
+  </div>
+
   <!-- ── Row 2: Holiday Credit | Export ── -->
   <div class="s2-row">
 
@@ -375,39 +432,7 @@ export function buildSettings(ctx){
       </div>
 
       <!-- ── Upcoming Holiday Credits ── -->
-      ${(()=>{
-        const upcoming = getUpcomingHolidays(3);
-        if(!upcoming.length) return '';
-        const tr2 = TR[S.lang] || TR.en;
-        const rows = upcoming.map(({ds, name, diffDays}, i) => {
-          const d = pd(ds);
-          const dow = (S.lang==='ar'?tr2.dn:tr2.dh||TR.en.dh)[d.getDay()];
-          const mo  = (tr2.mn||TR.en.mn)[d.getMonth()];
-          return `<div class="s3-hol-upc-row${i < upcoming.length-1 ? '' : ' s3-hol-upc-row--last'}">
-            <div class="s3-hol-upc-timeline">
-              <div class="s3-hol-upc-dot"></div>
-              ${i < upcoming.length-1 ? '<div class="s3-hol-upc-line"></div>' : ''}
-            </div>
-            <div class="s3-hol-upc-info">
-              <div class="s3-hol-upc-name">${name}</div>
-              <div class="s3-hol-upc-date">${dow}${S.lang==='ar'?'،':','} ${monthDay(mo, d.getDate())}${S.lang==='ar' && ds.slice(0,4)!==today().slice(0,4)?' '+d.getFullYear():''}</div>
-            </div>
-            <div class="s3-hol-upc-right">
-              
-              <span class="s3-hol-upc-pill">${t('holInDays', diffDays)}</span>
-            </div>
-          </div>`;
-        }).join('');
-        return `<div class="s3-hol-upc-section">
-          <div class="s3-hol-upc-eyebrow">${t('holUpcomingCredits')}</div>
-          <div class="s3-hol-upc-list">${rows}</div>
-          <button class="s3-hol-view-all" id="hol-view-all-btn">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            ${t('holViewUpcoming')}
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-          </button>
-        </div>`;
-      })()}
+      ${upcomingHTML()}
 
       <!-- ── Gradient divider ── -->
       <div class="s3-hol-divider"></div>
@@ -427,8 +452,6 @@ export function buildSettings(ctx){
         </button>
       </div>
 
-      <!-- hidden button for event wiring compatibility -->
-      <button id="${holA?'hol-auto-on':'hol-auto-off'}" style="display:none;"></button>
     </div>
 
     <!-- EXPORT DATA -->
@@ -437,26 +460,6 @@ export function buildSettings(ctx){
     </div>
 
   </div><!-- /s2-row -->
-
-  <div class="s3-card s3-calendar">
-    <div class="sr-header-left">
-      <div class="s3-icon-badge s3-icon-badge--purple s3-icon-badge--lg">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18M8 15h2"/></svg>
-      </div>
-      <div>
-        <div class="sr-header-title">${t('tabCal')}</div>
-        <div id="week-start-label">${t('weekStartsOn')}</div>
-      </div>
-    </div>
-    <div class="ded-seg" id="week-start" role="radiogroup" aria-labelledby="week-start-label">
-      <div class="ded-seg-pill" aria-hidden="true"></div>
-      ${t('dn').slice(0,2).map((name,i)=>`
-        <label class="ded-tog">
-          <input type="radio" name="week-start" value="${i}"${i===weekStart?' checked':''}>
-          ${name}
-        </label>`).join('')}
-    </div>
-  </div>
 
   <!-- Wage Calculation Rules -->
   <div class="s3-card s3-card--rules${S.rulesCollapsed?' s3-card--rules-collapsed':''}">
@@ -952,12 +955,36 @@ function closeExportDropdowns(){
   });
 }
 
+function refreshRules(){
+  const list=document.getElementById('sr-list');
+  const fresh=document.createElement('template');
+  fresh.innerHTML=ruleRowsHTML(rulesRows());
+  const old=list.querySelectorAll('.sr-row');
+  const rows=Array.from(fresh.content.children);
+  rows.forEach((row,i)=>{
+    if(!old[i]) list.insertBefore(row,document.getElementById('pr-edit-btn'));
+    else if(!old[i].isEqualNode(row)) old[i].replaceWith(row);
+  });
+  for(let i=rows.length;i<old.length;i++) old[i].remove();
+}
+
 export function wireSettings(ctx){
   bind(ctx);
   document.getElementById('week-start')?.addEventListener('change',e=>{
     sv('wt4_week_start',Number(e.target.value));
     scheduleSync();
   });
+  const showWageAddBtn=document.getElementById('show-wage-add-form');
+  if(showWageAddBtn)showWageAddBtn.addEventListener('click',()=>{
+    S.wageModal={mode:'add'};render();
+  });
+
+  wireWages();
+  wireExport();
+  return wireEditors();
+}
+
+function wireWages(){
   // Only long timelines have a fade. Measure after layout, when the row
   // sizes change, instead of forcing layout on mount and checking each scroll.
   const swScroll=document.querySelector('.sw-timeline-scroll--scrollable');
@@ -968,11 +995,6 @@ export function wireSettings(ctx){
     });
     observer.observe(swScroll.querySelector('.sw-timeline'));
   }
-
-  const showWageAddBtn=document.getElementById('show-wage-add-form');
-  if(showWageAddBtn)showWageAddBtn.addEventListener('click',()=>{
-    S.wageModal={mode:'add'};render();
-  });
 
   // Three-dot menus on wage rows
   document.querySelectorAll('[data-wage-menu]').forEach(btn=>{
@@ -1018,6 +1040,9 @@ export function wireSettings(ctx){
     });
   });
 
+}
+
+function wireEditors(){
   // ── Wage Calc Rules — collapse/expand ───────────────────────────────────────
   // Toggle locally (animate height) without a full render(); persist the choice.
   (function(){
@@ -1128,6 +1153,8 @@ export function wireSettings(ctx){
     const v=parseFloat(inp.value);
     if(isNaN(v)||v<0||v>45)return;
     applyTaxRate(v);
+    inp.value=S.taxRate;
+    refreshDeductions();
     showSuccess('taxRate');
   });
 
@@ -1191,8 +1218,7 @@ export function wireSettings(ctx){
   // stays visible but dimmed/disabled — mutual exclusivity is preserved because
   // wt4_deduction_mode remains the single source of truth read by deductionRate().
   function setDeductionMode(mode){
-    sv('wt4_deduction_mode',mode);
-    scheduleSync();
+
     const taxOn=mode==='tax', insOn=mode==='insurance';
 
     const taxCard=document.getElementById('ded-card-tax');
@@ -1236,22 +1262,10 @@ export function wireSettings(ctx){
   document.querySelectorAll('[data-ded-mode]').forEach(btn=>{
     btn.addEventListener('click',()=>{
       if(getDeductionMode()===btn.dataset.dedMode)return; // already active — no-op
+      sv('wt4_deduction_mode',btn.dataset.dedMode);
+      scheduleSync();
       setDeductionMode(btn.dataset.dedMode);
-      // Update both pay indicators without interrupting the mode switch animation.
-      refreshSalaryStats();
-      // Refresh just the deduction row (last row) in the Wage Calculation
-      // Rules card so it reflects Tax vs 4 Insurances instantly — no need to
-      // rebuild the whole rules list or reload the page.
-      const srList=document.getElementById('sr-list');
-      const lastRow=srList?.querySelector('.sr-row:last-child');
-      if(lastRow){
-        const freshRules=rulesRows();
-        const [dedType,dedRule]=freshRules[freshRules.length-1];
-        const nameEl=lastRow.querySelector('.sr-name');
-        const descEl=lastRow.querySelector('.sr-desc');
-        if(nameEl)nameEl.textContent=dedType;
-        if(descEl)descEl.textContent=dedRule;
-      }
+      refreshDeductions();
     });
   });
 
@@ -1288,17 +1302,25 @@ export function wireSettings(ctx){
     };
     sv('wt4_insurance',payload);
     scheduleSync();
+    displayInsurance(payload);
+    refreshDeductions();
     showSuccess('insurance');
   });
 
-  function refreshSalaryStats(){
-    const hero=document.querySelector('.stats-hero');
-    if(hero){
-      const tmp=document.createElement('div');
-      tmp.innerHTML=buildStats();
-      hero.replaceWith(tmp.firstElementChild);
-      requestAnimationFrame(animateStatsHero);
+  function displayInsurance(rates){
+    for(const key of ['pension','health','employment']){
+      document.getElementById('ins-'+key).value=rates[key];
     }
+    refreshInsPreview();
+  }
+
+  function refreshDeductions(){
+    refreshStats();
+    refreshProgress();
+    refreshRules();
+  }
+
+  function refreshProgress(){
     const amount=parseSalaryTarget(document.getElementById('target-salary-in')?.value || '');
     animateTargetRing(amount || defaultTargetFor(S,today().slice(0,7)));
   }
@@ -1326,23 +1348,17 @@ export function wireSettings(ctx){
     S.targetDefaults[today().slice(0,7)]=v;
     sv('wt4_target_defaults',S.targetDefaults);
     scheduleSync();
+    refreshStats();
+    animateTargetRing(v);
     showSuccess('targetSalary');
   });
   document.getElementById('hol-view-all-btn')?.addEventListener('click', () => {
     openAllHolidays();
   });
-  const holOnBtn=document.getElementById('hol-auto-on');
-  const holOffBtn=document.getElementById('hol-auto-off');
-
-  // Animate the switch in place by flipping the class on the LIVE element so the
-  // CSS knob-slide transition actually plays. Also update the status label live
-  // so the text tracks the knob. The full render() (for hero stats) is deferred
-  // by the caller until the slide finishes, so it doesn't recreate the knob
-  // mid-animation and make it snap.
-  const HOL_TOGGLE_MS=380; // clear of the knob slide (0.22s) and colour fades (0.3s)
+  const toggle=document.querySelector('.s3-card--hol .s3-toggle');
   function smoothHolToggle(turnOn){
-    const tog=document.querySelector('.s3-toggle');
-    if(tog) tog.classList.toggle('s3-toggle--on',turnOn);
+    toggle.id=turnOn?'hol-auto-off':'hol-auto-on';
+    toggle.classList.toggle('s3-toggle--on',turnOn);
     // Top-of-card ON/OFF badge (colour transitions via CSS; text flips instantly)
     const ob=document.querySelector('.s3-hol-onbadge');
     if(ob){
@@ -1370,14 +1386,19 @@ export function wireSettings(ctx){
     if(sub) sub.textContent=turnOn?t('holStatusOnTxt'):t('holStatusOffTxt');
   }
 
-  if(holOnBtn)holOnBtn.addEventListener('click',()=>{
-    smoothHolToggle(true);                          // slide the knob now
-    S.holAuto=true;sv('wt4_hol_auto',true);scheduleSync();
-    showSnackbar(t('holAutoSaved'));             // toast without an immediate re-render
-    setTimeout(render,HOL_TOGGLE_MS);               // refresh stats after the slide
+  toggle.addEventListener('click',()=>{
+    const enabled=!isHolAuto();
+    if(!enabled) preserveCredits();
+    S.holAuto=enabled;
+    sv('wt4_hol_auto',enabled);
+    scheduleSync();
+    smoothHolToggle(enabled);
+    refreshDeductions();
+    refreshExport();
+    showSuccess('holAuto');
   });
-  if(holOffBtn)holOffBtn.addEventListener('click',()=>{
-    smoothHolToggle(false);                         // slide the knob now
+
+  function preserveCredits(){
     // Before turning holAuto off, bake any past auto-credited holidays into real
     // log entries so they don't silently disappear. Two cases:
     //
@@ -1412,16 +1433,62 @@ export function wireSettings(ctx){
       }
     });
     if(changed) saveLogs(logs);
-    S.holAuto=false;sv('wt4_hol_auto',false);scheduleSync();
-    showSnackbar(t('holAutoSaved'));             // toast without an immediate re-render
-    setTimeout(render,HOL_TOGGLE_MS);               // refresh stats after the slide
-  });
+  }
 
   const openResetBtn=document.getElementById('open-reset-modal');
   if(openResetBtn)openResetBtn.addEventListener('click',()=>{
     S.resetModal=true;render();
   });
 
+  // Keep unrelated drafts, export filters and the open/closed state of rules.
+  let months=expMonthsWithData().join(',');
+  function refreshExport(){
+    const next=expMonthsWithData().join(',');
+    if(next===months)return;
+    months=next;
+    document.getElementById('export-card').innerHTML=buildExportCardInline();
+    wireExport();
+  }
+
+  return changes=>{
+    const has=key=>changes.has(key);
+    if(has('wages') || has('day')){
+      const card=document.querySelector('.s3-wage-card');
+      const scroll=card.querySelector('.sw-timeline-scroll').scrollTop;
+      const add=card.querySelector('#show-wage-add-form');
+      card.querySelectorAll('.s3-big-val,.sw-history-label,.sw-timeline-scroll').forEach(el=>el.remove());
+      add.insertAdjacentHTML('beforebegin',wageTimeline());
+      card.querySelector('.sw-timeline-scroll').scrollTop=scroll;
+      wireWages();
+    }
+    if(has('holidays') || has('day')){
+      const card=document.querySelector('.s3-card--hol');
+      card.querySelector('.s3-hol-upc-section')?.remove();
+      card.querySelector('.s3-hol-features').insertAdjacentHTML('afterend',upcomingHTML());
+      document.getElementById('hol-view-all-btn')?.addEventListener('click',openAllHolidays);
+    }
+    if(has('taxRate')){
+      document.getElementById('tax-rate-in').value=getTaxPct();
+      previewTaxRate(getTaxPct());
+    }
+    if(has('insurance')) displayInsurance(getInsurance());
+    if(has('dedMode')) setDeductionMode(getDeductionMode());
+    if(has('holAuto')) smoothHolToggle(isHolAuto());
+    if(has('weekStart')){
+      for(const radio of document.querySelectorAll('#week-start input')) radio.checked=Number(radio.value)===S.weekStart;
+    }
+    if(has('targetDefaults') || has('targetSalary') || has('day')){
+      const input=document.getElementById('target-salary-in');
+      input.value=String(defaultTargetFor(S,today().slice(0,7)));
+      input.dispatchEvent(new Event('input'));
+    }
+    if(['profile','holAuto','taxRate','insurance','dedMode'].some(has)) refreshRules();
+    if(['logs','wages','shifts','profile','holAuto','holidays','day','taxRate','insurance','dedMode'].some(has)) refreshProgress();
+    if(['logs','profile','holAuto','holidays','day'].some(has)) refreshExport();
+  };
+}
+
+function wireExport(){
   // Export card — wire premium UI with live summary, filtered export, persistence.
   // Scoped by the card actually being in the DOM rather than by S.tab: a swipe
   // wires the page it is bringing in while S.tab still names the page being

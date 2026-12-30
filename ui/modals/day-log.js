@@ -320,7 +320,7 @@ export function buildModal(ctx){
         const cur=getLogs();
         cur[date]=removed;
         saveLogs(cur);
-        render();
+        render('logs');
       });
     }
   });
@@ -427,9 +427,8 @@ function closeModal(changed){
   const ret = S.modal?._returnToAllShifts;
   animateModalClose('#modal-ov', () => {
     document.body.classList.remove('modal-open');
-    const refresh = changed || ret || S.modal?.refreshOnClose;
     S.modal=null;
-    if (refresh) render();
+    render(changed ? 'logs' : []);
     if (ret) openAllShifts(ret); // restore the saved view state
   });
 }

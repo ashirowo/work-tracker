@@ -16,11 +16,11 @@ import { resetSignedInData } from '../../firebase.js';
 
 export function buildResetModal(ctx){
   const { S, t, render, currentUser } = ctx;
-  const closeResetModal=(changed)=>{
+  const closeResetModal=()=>{
     animateModalClose('#reset-modal-ov', () => {
       document.body.classList.remove('modal-open');
       S.resetModal=false;
-      if(changed) render();
+      render();
     });
   };
   const cw=t('resetConfirmWord');

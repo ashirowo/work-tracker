@@ -16,6 +16,7 @@ let _statsHeroLastKey=null;
 // tweak, month nav) tweens from the old figure to the new one instead of
 // resetting to 0 and counting up again. Seeded null → first paint starts at 0.
 let _statsHeroPrev=null;
+let snapshotRun=null;
 // Timestamp the current run started at, and the key it's animating toward. When
 // a re-render (e.g. auth resolving) rebuilds the cards mid-animation with the
 // SAME target values, we resume on the fresh nodes from this elapsed point
@@ -61,7 +62,7 @@ export function animateStatsHero(){
   // reset) there's no history, so everything starts at 0 and counts up. On a
   // later data change we start from the previously-shown numbers, so the motion
   // reads as the value smoothly moving to its new amount — up OR down.
-  const from = _statsHeroPrev || {
+  let from = _statsHeroPrev || {
     net:0, earned:0, pct:0,
     counts:countEls.map(()=>0),
     bars:barEls.map(()=>0)
@@ -75,7 +76,9 @@ export function animateStatsHero(){
 
   const lerp=(a,b,e)=>a+(b-a)*e;
 
+  let progress=0;
   const paint=(prog)=>{
+    progress=prog;
     const net=lerp(from.net,netTarget,prog);
     const pct=lerp(from.pct,pctTarget,prog);
     const roundedNet=Math.round(net);
@@ -105,7 +108,7 @@ export function animateStatsHero(){
   };
 
   // Snapshot the final state so the NEXT run can start from here.
-  const commit=()=>{ _statsHeroPrev={
+  const commit=()=>{ snapshotRun=null; _statsHeroPrev={
     net:netTarget, earned:earnedTarget, pct:pctTarget,
     counts:countEls.map(c=>c.target),
     bars:barEls.map(b=>b.target)
@@ -129,6 +132,19 @@ export function animateStatsHero(){
   // render starts the tween, then auth resolves ~100-400ms later and rebuilds
   // the cards with identical numbers.
   const resuming = wasRunning && _statsHeroRunKey===key && !reduce;
+  // A fast month switch can interrupt the count-up. Start at the last painted
+  // frame, without allocating a snapshot on every animation frame.
+  if(wasRunning && !resuming && snapshotRun){
+    from=snapshotRun();
+    _statsHeroPrev=from; // Same-target rerenders resume from this new origin.
+  }
+  snapshotRun=()=>({
+    net:lerp(from.net,netTarget,progress),
+    earned:lerp(from.earned,earnedTarget,progress),
+    pct:lerp(from.pct,pctTarget,progress),
+    counts:countEls.map((c,i)=>lerp(fromCount(i),c.target,progress)),
+    bars:barEls.map((b,i)=>lerp(fromBar(i),b.target,progress))
+  });
 
   // Snap-to-final (no animation) only when the data is unchanged AND nothing was
   // mid-flight — e.g. a redundant re-render after the entrance already finished,

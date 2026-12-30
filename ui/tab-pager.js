@@ -232,6 +232,20 @@ function unstage(){
   onSettle(activeTab());
 }
 
+// History traversal must settle synchronously, including Back during a swipe.
+export function restorePane(tab){
+  if(busy || anim){
+    cancelDrag();
+    anim?.cancel();
+    anim=null;
+    unstage();
+    restPill();
+  }
+  if(activeTab()!==tab) swap(tab);
+}
+
+let cancelDrag=()=>{};
+
 // ── Tab taps ──────────────────────────────────────────────────────────────────
 // Returns false only when there is no region to page (then the caller falls
 // back to a full render). A request that arrives mid-gesture is dropped, not
@@ -283,6 +297,7 @@ function swap(tab){
 function bindGestures(){
   let sx = 0, sy = 0, mode = 0, live = false;
   let lastX = 0, lastT = 0, vx = 0, from = '';
+  cancelDrag=()=>{ live=false; };
   let dragWidth = 0, highlighted = '';
 
   vp.addEventListener('touchstart', e => {

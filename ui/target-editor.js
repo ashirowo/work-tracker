@@ -150,10 +150,32 @@ export function openMonthTarget({S, t, button, onSave}) {
       <div class="wm-divider"></div>
       <div class="wm-scroll">
         <div class="goal-progress">
-          <span>${t('earnedSoFar')} <bdi>${won(earned)}</bdi></span>
-          <output dir="ltr"></output>
+          <div class="goal-earnings">
+            <div class="goal-caption">${t('earnedSoFar')}</div>
+            <bdi class="goal-earned">${won(earned)}</bdi>
+            <div class="goal-balance">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <circle cx="8" cy="8" r="8" fill="currentColor" opacity=".16"/>
+                <path d="m4.5 8 2.3 2.3 4.7-4.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span></span><bdi></bdi>
+            </div>
+          </div>
+          <div class="goal-meter">
+            <svg viewBox="0 0 80 80" aria-hidden="true" fill="none" stroke-width="6">
+              <defs>
+                <linearGradient id="goal-gradient" x1="0" y1="1" x2="1" y2="0">
+                  <stop stop-color="var(--goal-accent)"/>
+                  <stop offset="1" stop-color="var(--goal-tip)"/>
+                </linearGradient>
+              </defs>
+              <circle cx="40" cy="40" r="35" stroke="currentColor" opacity=".13"/>
+              <circle class="goal-arc" cx="40" cy="40" r="35" transform="rotate(-90 40 40)"
+                pathLength="100" stroke-dasharray="100" stroke-linecap="round" stroke="url(#goal-gradient)"/>
+            </svg>
+            <output dir="ltr" for="month-target-input"></output>
+          </div>
         </div>
-        <div class="stat-progress-bar"><div class="stat-progress-fill stat-progress-fill--purple"></div></div>
         ${targetFields(t,amount,'month-target-input',LANG_LOCALE[S.lang])}
       </div>
       <div class="wm-actions">
@@ -165,10 +187,27 @@ export function openMonthTarget({S, t, button, onSave}) {
         </button>
       </div>
     </div>`;
+  const balanceLabel=dialog.querySelector('.goal-balance span');
+  const balanceAmount=dialog.querySelector('.goal-balance bdi');
+  balanceAmount.dir='ltr';
   const preview = value => {
-    const pct = salaryGoal(earned,value).salaryProgress;
-    dialog.querySelector('output').value = pct+'%';
-    dialog.querySelector('.stat-progress-fill').style.width = pct+'%';
+    const {target,salaryProgress:pct} = salaryGoal(earned,value);
+    const gap=earned-target;
+    const progress=dialog.querySelector('.goal-progress');
+    progress.classList.toggle('is-reached',gap>=0);
+    // In Arabic the surplus amount precedes "فوق الهدف" in reading order.
+    if(S.lang==='ar'){
+      if(gap>0) balanceLabel.before(balanceAmount);
+      else balanceLabel.after(balanceAmount);
+    }
+    balanceLabel.textContent=t(
+      gap>0?'aboveTarget':gap===0?'targetReached':'salaryRemaining'
+    );
+    balanceAmount.textContent=gap===0?'':won(Math.abs(gap));
+    progress.querySelector('output').value=pct+'%';
+    const arc=progress.querySelector('.goal-arc');
+    arc.style.strokeDashoffset=100-pct;
+    arc.style.opacity=pct===0?'0':'1';
   };
   const close = () => {
     if(dialog.classList.contains('closing'))return;

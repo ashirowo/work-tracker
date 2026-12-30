@@ -1239,13 +1239,18 @@ async function renderMonthBarChart(){
 
 // The Overview tab's listeners + after-DOM-injection passes. Called from
 // app.js attachListeners() whenever the Overview tab is active.
+export function refreshOverviewCharts(){
+  renderTrendChart();
+  renderMonthBarChart();
+}
+
 export function wireOverview(ctx){
   bind(ctx);
   // initOverviewMotion() runs first: on a first-load entrance it paints every
   // animated number to its zero state synchronously (before the browser paints
   // the freshly injected DOM, so finals never flash) and arms an
   // IntersectionObserver that reveals each card as it scrolls into view.
-  initOverviewMotion(); renderTrendChart(); renderMonthBarChart(); wireOverviewEmpty();
+  initOverviewMotion(); refreshOverviewCharts(); wireOverviewEmpty();
 
   // Chart range toggle — update state and re-render chart in-place (no full render)
   document.querySelectorAll('.ov-range-btn').forEach(btn=>btn.addEventListener('click',()=>{

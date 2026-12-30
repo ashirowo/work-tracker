@@ -342,6 +342,7 @@ export function wireCalendar(ctx){
 
   if(_ribbon) _ribbon.destroy();
   const weekStart=S.weekStart;
+  let pendingRefresh=false;
   _ribbon=createRibbon({
     card, weekStart,
     start:{ y:S.calY, m:S.calM },
@@ -349,8 +350,34 @@ export function wireCalendar(ctx){
     buildWeeks:weekPillsHTML,
     monthLabel:ym=>t('mn')[ym.m],
     onCommit:commitMonth,
-    onSettle:()=>updateHolSeps(card)
+    onSettle:()=>{
+      if(pendingRefresh) refreshDays();
+      updateHolSeps(card);
+    }
   });
+
+  // At rest the grid and shift bar have fixed slots. The ribbon owns those
+  // slots during a swipe, so wait for it to finish trimming temporary rows.
+  function refreshDays(){
+    pendingRefresh=_ribbon.moving;
+    if(pendingRefresh)return;
+    const y=S.calY,m=S.calM,focus={y,m};
+    const first=monthRow(y,m,weekStart);
+    function patchSlots(selector,html){
+      const host=card.querySelector(selector);
+      const template=document.createElement('template');
+      template.innerHTML=html;
+      Array.from(template.content.children).forEach((next,i)=>{
+        const old=host.children[i];
+        if(!old.isEqualNode(next)) old.replaceWith(next);
+      });
+    }
+    patchSlots('.cal-ribbon',weekRowsHTML(first,first+WINDOW_ROWS-1,focus,weekStart));
+    patchSlots('.wsb-strip',weekPillsHTML(monthWeek(y,m),monthWeekEnd(y,m),focus));
+    commitMonth(y,m,0,true);
+    updateHolSeps(card);
+  }
+  card.refreshDays=refreshDays;
 
   // ── Commit ──────────────────────────────────────────────────────────────────
   // The month on show is authoritative the instant it changes, not when the
@@ -401,6 +428,7 @@ export function wireCalendar(ctx){
   // practice just the double-shift one), so the row does not blink on every
   // navigation.
   function swapLegend(el, html){
+    if(el.innerHTML===html)return;
     const before=new Set([...el.children].map(c=>c.className));
     el.innerHTML=html;
     [...el.children].forEach(c=>{ if(!before.has(c.className)) c.classList.add('cal-leg-in'); });
@@ -616,11 +644,11 @@ export function wireCalendar(ctx){
     const prev=JSON.parse(JSON.stringify(getShifts()));
     toggleShift(ws);
     const newShift=shiftFor(ws);
-    render();
+    render('shifts');
     const label=t(newShift==='day'?'dayShift':'nightShift');
     showUndoToast(t('weekFlipUndo').replace('{0}',label),()=>{
       saveShifts(prev);
-      render();
+      render('shifts');
     });
   }
   // Highlight every week from the hovered/focused one onward, so the user can
@@ -654,12 +682,12 @@ export function wireCalendar(ctx){
     logs[s]=entry;
     saveLogs(logs);
     if(navigator.vibrate) navigator.vibrate(12); // subtle haptic tick
-    render();
+    render('logs');
     showUndoToast(t('quickLoggedToast'),()=>{
       const l=getLogs();
       if(prev!==undefined) l[s]=prev; else delete l[s];
       saveLogs(l);
-      render();
+      render('logs');
     });
   }
 }

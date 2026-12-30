@@ -207,15 +207,17 @@ export function buildStats(){
       <div class="stat-pay-left">
         <div class="stat-pay-label">${t('statEstPayLabel', getActiveDeductionPct(), getDeductionNoun())}</div>
         <div class="stat-pay-value" id="stat-pay-value" data-target="${net}">${won(0)}</div>
-        ${deltaHTML}
+        <div class="pay-delta-fold" aria-hidden="${!deltaHTML}">
+          <div class="pay-fold-inner">${deltaHTML}</div>
+        </div>
       </div>
-      <button type="button" class="stat-pay-ring" data-edit-goal="${month}" data-earned="${earned}"
+      <button type="button" class="stat-pay-ring${salaryProgress===100?' is-reached':''}" data-edit-goal="${month}" data-earned="${earned}"
         aria-haspopup="dialog" aria-label="${t('monthlyTarget')} · ${won(target)} · ${salaryProgress}%">
         <svg viewBox="0 0 ${RING_C*2} ${RING_C*2}" width="124" height="124">
           <defs>
             <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#6c86ff"/>
-              <stop offset="100%" stop-color="#a78bfa"/>
+              <stop offset="0%" stop-color="var(--goal-accent,#6c86ff)"/>
+              <stop offset="100%" stop-color="var(--goal-tip,#a78bfa)"/>
             </linearGradient>
           </defs>
           <circle cx="${RING_C}" cy="${RING_C}" r="${RING_R}" fill="none" stroke="var(--ring-track)" stroke-width="${RING_STROKE}"/>
@@ -233,16 +235,20 @@ export function buildStats(){
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 5 5 5M4 15 16 3a2.1 2.1 0 0 1 3 0l2 2a2.1 2.1 0 0 1 0 3L9 20l-6 1z"/></svg>
         </span>
       </button>
-      ${planCount ? `<dl class="pay-breakdown">
-        <div>
-          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>${t('earnedSoFar')}</dt>
-          <dd><bdi id="stat-earned" data-target="${earned}">${won(0)}</bdi></dd>
+      <div class="pay-fold" aria-hidden="${!planCount}">
+        <div class="pay-fold-inner">
+          <dl class="pay-breakdown">
+            <div>
+              <dt><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>${t('earnedSoFar')}</dt>
+              <dd><bdi id="stat-earned" data-target="${earned}">${won(0)}</bdi></dd>
+            </div>
+            <div>
+              <dt><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3"/></svg>${t('planned')}</dt>
+              <dd><bdi id="stat-planned">${won(0)}</bdi></dd>
+            </div>
+          </dl>
         </div>
-        <div>
-          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3"/></svg>${t('planned')}</dt>
-          <dd><bdi id="stat-planned">${won(0)}</bdi></dd>
-        </div>
-      </dl>` : ''}
+      </div>
     </div>
     <div class="stat-mini-col">
       <div class="stat-mini-card">
@@ -434,9 +440,18 @@ function initHdrMini(){
 
 // Header controls, auth, portals, and the outside-click closer. Nodes here
 // persist across tab switches, so this runs only once per full render.
+export function refreshHeaderTheme(){
+  for(const img of document.querySelectorAll('#app img[src^="./logo-"]')){
+    img.src=S.theme==='dark'?'./logo-dark.svg':'./logo-light.svg';
+  }
+  for(const button of document.querySelectorAll('[data-hdr-action="theme"]')){
+    button.innerHTML=S.theme==='dark'?ICON_SUN:ICON_MOON;
+  }
+}
+
 export function attachHeaderListeners(){
   document.querySelectorAll('[data-hdr-action="theme"]').forEach(b=>b.addEventListener('click',()=>{
-    S.theme=S.theme==='dark'?'light':'dark';sv('wt4_theme',S.theme);scheduleSync();render();
+    S.theme=S.theme==='dark'?'light':'dark';sv('wt4_theme',S.theme);scheduleSync();render('theme');
   }));
   document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{
     if(b.dataset.tab===S.tab)return;      // already active — do nothing
@@ -497,7 +512,7 @@ export function attachHeaderListeners(){
       e.stopPropagation();
       S.lang=b.dataset.lang;sv('wt4_lang',S.lang);scheduleSync();
       closeAllPortals();
-      render();
+      render('lang');
     }));
     langBtns.forEach(b=>wireTrigger(b,langPortal));
   }

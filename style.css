@@ -184,9 +184,7 @@
   --nav-pill-radius:calc(var(--nav-radius) - var(--nav-pad));
   --nav-pill-inset:5px;                              /* horizontal air between pill and cell */
   --nav-icon:22px;
-  /* Fade applied to the strip of live content between the bar and the screen
-     edge. Eased rather than linear so the dissolve has no visible top edge. */
-  --nav-fade-mask:linear-gradient(to top,#000 0%,#000 45%,rgba(0,0,0,0.55) 74%,transparent 100%);
+  --nav-filter:blur(28px) saturate(165%);
 }
 
 :root[data-theme="dark"]{
@@ -269,9 +267,9 @@
                     inset 0 1px 0 rgba(255,255,255,0.09),
                     0 2px 10px -5px rgba(167,139,250,0.32);
   --nav-fade:linear-gradient(to top,
-    rgba(6,7,13,0.94) 0%,
-    rgba(6,7,13,0.78) 40%,
-    rgba(6,7,13,0.34) 72%,
+    var(--bg-page) 0%,
+    rgba(6,7,13,0.93) 40%,
+    rgba(6,7,13,0.24) 72%,
     rgba(6,7,13,0) 100%);
 
   /* Elevation system — layered shadows for premium depth */
@@ -349,9 +347,9 @@
                     inset 0 1px 0 rgba(255,255,255,0.85),
                     0 2px 10px -5px rgba(139,92,246,0.30);
   --nav-fade:linear-gradient(to top,
-    rgba(240,242,250,0.94) 0%,
-    rgba(240,242,250,0.78) 40%,
-    rgba(240,242,250,0.34) 72%,
+    var(--bg-page) 0%,
+    rgba(240,242,250,0.93) 40%,
+    rgba(240,242,250,0.24) 72%,
     rgba(240,242,250,0) 100%);
 
   /* folded in from the duplicate :root[data-theme="light"] block */
@@ -380,6 +378,8 @@
 body{
   font-family:'Inter','Noto Sans Arabic',system-ui,sans-serif;
   background:var(--bg-page);
+  background-image:var(--page-glow);
+  background-attachment:fixed;
   color:var(--text);
   min-height:100vh;
   transition:background var(--dur-slow),color var(--dur-slow);
@@ -387,18 +387,29 @@ body{
   letter-spacing:-0.01em;
 }
 [data-theme="dark"] body{
-  background-image:
+  --page-glow:
     radial-gradient(ellipse 70% 45% at 15% -8%,rgba(124,147,255,0.13) 0%,transparent 60%),
     radial-gradient(ellipse 55% 38% at 88% 6%,rgba(167,139,250,0.09) 0%,transparent 58%),
     radial-gradient(ellipse 60% 42% at 85% 105%,rgba(157,124,251,0.08) 0%,transparent 60%),
     radial-gradient(ellipse 45% 30% at 5% 95%,rgba(108,134,255,0.06) 0%,transparent 60%);
-  background-attachment:fixed;
 }
 [data-theme="light"] body{
-  background-image:
+  --page-glow:
     radial-gradient(ellipse 70% 40% at 10% 0%,rgba(73,119,253,0.05) 0%,transparent 60%),
     radial-gradient(ellipse 50% 30% at 90% 100%,rgba(96,64,200,0.04) 0%,transparent 60%);
-  background-attachment:fixed;
+}
+
+/* Keep the glow viewport-sized without a fixed background on the scrolling body. */
+@media (max-width:540px), (hover:none) and (pointer:coarse){
+  body{background-image:none;background-attachment:scroll;}
+  body::before{
+    content:'';
+    position:fixed;
+    inset:0;
+    z-index:-1;
+    pointer-events:none;
+    background-image:var(--page-glow);
+  }
 }
 
 /* ── Scrollbar ── */
@@ -1389,8 +1400,8 @@ body.modal-open{overflow:hidden;touch-action:none;}
   background:var(--bg-nav);
   border-bottom:1px solid var(--border);
   box-shadow:var(--nav-shadow);
-  backdrop-filter:blur(28px) saturate(165%);
-  -webkit-backdrop-filter:blur(28px) saturate(165%);
+  backdrop-filter:var(--nav-filter);
+  -webkit-backdrop-filter:var(--nav-filter);
   /* Resting state: parked one bar-height above its own top edge. visibility is
      what actually takes it out of reach — it kills pointer hits and hides the
      duplicated controls from focus, and its delayed transition holds it visible
@@ -4237,11 +4248,12 @@ body.modal-open .hdr-mini{pointer-events:none;}
 }
 .sexp-bs-backdrop{
   position:fixed;inset:0;
-  background:rgba(0,0,0,0);
-  transition:background var(--dur-slow);
+  background:rgba(0,0,0,var(--sheet-scrim));
+  opacity:0;
+  transition:opacity var(--dur-slow);
 }
 .sexp-bs-overlay--open .sexp-bs-backdrop{
-  background:rgba(0,0,0,var(--sheet-scrim));
+  opacity:1;
 }
 
 /* NOTE: the .sexp-bs--open rule used to live here, ~870 lines ABOVE the
@@ -4257,6 +4269,7 @@ body.modal-open .hdr-mini{pointer-events:none;}
   margin:var(--sheet-handle-top) auto 0;
   flex-shrink:0;
   cursor:grab;
+  touch-action:none;
   /* Larger touch target via pseudo-element */
   position:relative;
 }
@@ -6954,6 +6967,21 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   margin-bottom:var(--section-gap);
 }
 
+@media (max-width:540px){
+  /* Reserve space for lower Settings cards while the browser skips layout
+     outside the viewport. Once measured, auto reuses the actual block size.
+     The export dropdowns need to paint beyond their card, so leave it alone. */
+  .ded-card, .s3-card--hol, .s3-calendar, .s3-card--rules, .s3-card--danger{
+    content-visibility:auto;
+  }
+  .ded-card{contain-intrinsic-block-size:auto 390px;}
+  .s3-card--hol{contain-intrinsic-block-size:auto 560px;}
+  .s3-calendar{contain-intrinsic-block-size:auto 98px;}
+  .s3-card--rules{contain-intrinsic-block-size:auto 961px;}
+  .s3-card--rules-collapsed{contain-intrinsic-block-size:auto 42px;}
+  .s3-card--danger{contain-intrinsic-block-size:auto 113px;}
+}
+
 /* ── Deduction cards: exactly one of Tax / Insurance is "active" ──────────────
    Both stay visible; the inactive one dims and its inputs are non-interactive so
    it's clear which deduction currently feeds the paycheck math. */
@@ -7584,6 +7612,26 @@ tr.wage-row--editing td{background:var(--primary-glow);}
 .ded-tog:hover{color:var(--text);}
 .ded-tog.ded-tog-on{color:var(--primary);font-weight:700;cursor:default;}
 
+/* Calendar display preference. Native radios keep arrow-key navigation. */
+.s3-calendar{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:14px;margin-bottom:var(--section-gap);
+}
+#week-start-label{font-size:var(--fs-300);color:var(--text-muted);}
+#week-start{margin:0;min-width:min(100%,260px);max-width:100%;}
+#week-start .ded-tog{
+  display:grid;place-items:center;min-width:0;overflow-wrap:anywhere;
+  text-align:center;padding-inline:12px;
+}
+#week-start input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:inherit;}
+#week-start:has(input[value="1"]:checked){--seg-pos:1;}
+#week-start label:has(:checked){color:var(--primary);font-weight:700;cursor:default;}
+#week-start label:has(:focus-visible){outline:2px solid var(--primary);outline-offset:1px;}
+@media(max-width:600px){
+  #week-start{width:100%;}
+  #week-start .ded-tog{min-height:44px;padding-inline:5px;}
+}
+
 /* Body swap between tax and insurance modes */
 .ded-body{animation:dedFade var(--dur-slow) ease;}
 
@@ -7653,7 +7701,7 @@ tr.wage-row--editing td{background:var(--primary-glow);}
      below is kept inside the rounded card via its own clip-path. */
   overflow:visible;
 }
-/* Each .s3-card is its own stacking context (backdrop-filter), so a later
+/* Each .s3-card is its own stacking context, so a later
    sibling card paints over this card's escaping dropdown regardless of the
    menu's z-index. While a dropdown here is open, lift the whole card above
    the following cards but keep it below the fixed navigation (60). */
@@ -10284,8 +10332,8 @@ tr.wage-row--editing td{background:var(--primary-glow);}
     border-top-color:var(--card-border-top);
     border-radius:var(--nav-radius);
     box-shadow:var(--nav-shadow);
-    backdrop-filter:blur(28px) saturate(165%);
-    -webkit-backdrop-filter:blur(28px) saturate(165%);
+    backdrop-filter:var(--nav-filter);
+    -webkit-backdrop-filter:var(--nav-filter);
   }
 
   /* Without the blur, a 0.72-alpha bar over scrolling content is unreadable —
@@ -10422,9 +10470,8 @@ tr.wage-row--editing td{background:var(--primary-glow);}
      band, plus the 16px channels either side of the bar. This dissolves that
      strip into the page instead of letting content slide under the bar sharp.
 
-     The mask fades the backdrop-filter as well as the tint, so there is no
-     edge where the blur starts. It is static: the compositor caches the layer
-     and it never repaints while the pill is sliding.
+     A single gradient covers the safe area without sampling the scrolling
+     content a second time beneath the bar.
 
      .app::after rather than a new element — .app sets no transform, filter or
      opacity, so it creates no stacking context and the pseudo-element's
@@ -10439,10 +10486,6 @@ tr.wage-row--editing td{background:var(--primary-glow);}
     z-index:59;
     pointer-events:none;
     background:var(--nav-fade);
-    backdrop-filter:blur(14px);
-    -webkit-backdrop-filter:blur(14px);
-    -webkit-mask-image:var(--nav-fade-mask);
-    mask-image:var(--nav-fade-mask);
   }
 
   /* Keep content and snackbars above the floating navigation bar. */
@@ -10458,6 +10501,44 @@ tr.wage-row--editing td{background:var(--primary-glow);}
   }
 }
 
+
+/* Mobile glass. In-flow cards already sit over diffuse gradients. Keep their
+   translucent fills, rims and shadows, and preserve stacking for menus and
+   decorative layers. Only floating surfaces need to blur text behind them. */
+@media (max-width:540px), (hover:none) and (pointer:coarse){
+  :root{--nav-filter:blur(14px) saturate(150%);}
+  :root[data-theme="dark"]{--bg-nav:rgba(12,14,26,0.80);}
+  :root[data-theme="light"]{--bg-nav:rgba(252,253,255,0.84);}
+
+  .hdr, .stat-pay-card, .stat-mini-card, .stat-mini-compact,
+  .card, .cal-nav, .btn-sec, .asm-close-btn, .app-footer-pill,
+  .ov-panel, .ov-proj-card, .ov-stat4-card,
+  .s3-card, .sw-row-glass, :root[data-theme="light"] .sw-row-glass,
+  .sw-add-btn, .s3-hol-view-all, .s3-danger-btn, .sexp-art-doc,
+  .obx-lang, .obx-opt, .obx-toggle-row, .obx-preview, .obx-backup,
+  .wz-choice, .wz-rules, .wz-sched, .obs-sec, .wpx-card{
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+    isolation:isolate;
+  }
+
+  /* Feather the light in the gradient itself instead of filtering two
+     oversized moving layers. The slow onboarding drift stays intact. */
+  .obx-orb{filter:none;will-change:auto;}
+  .obx-orb--a{background:radial-gradient(circle closest-side,rgba(124,147,255,0.16),transparent);}
+  .obx-orb--b{background:radial-gradient(circle closest-side,rgba(167,139,250,0.12),transparent);}
+  .stat-pay-card::after, .obx-preview::after, .sexp-art-glow{filter:none;}
+
+  /* The empty dashboard is a persistent preview, so let its shimmer finish. */
+  .ovb-sk{animation-iteration-count:2;}
+  @media (prefers-reduced-motion:no-preference){
+    .hdr-synced-dot{animation-name:mobileSyncPulse;}
+  }
+}
+@keyframes mobileSyncPulse{
+  0%,100%{opacity:0.55;}
+  50%{opacity:1;}
+}
 
 /* ══════════════════════════════════════════════════════════════════════════
    31. TOUCH FEEDBACK (press states)

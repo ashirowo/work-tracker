@@ -24,6 +24,7 @@ const SYNC_KEYS = {
   wage2027Handled: 'wt4_mig_wage_2027',
   lang:     'wt4_lang',
   theme:    'wt4_theme',
+  weekStart:'wt4_week_start',
   holAuto:  'wt4_hol_auto',
   taxRate:  'wt4_tax_rate',
   dedMode:  'wt4_deduction_mode',

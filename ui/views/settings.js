@@ -26,6 +26,7 @@ import { pad, mkds, pd, isSat } from '../../core/dates.js';
 import { TR, LANGUAGE_OPTIONS, LANG_LOCALE } from '../../translations.js';
 import { activeWageIdx } from '../../domain/wage-history.js';
 import { hasWorkedBy } from '../../domain/log-entries.js';
+import { liveGrossIn } from '../../domain/earnings.js';
 import { DEFAULT_INSURANCE } from '../../domain/deductions.js';
 import { ruleRowsHTML } from '../icons.js';
 import { animateStatsHero } from '../motion.js';
@@ -33,14 +34,14 @@ import { buildRows, exportCSV, exportPDF, monthsWithData as expMonthsWithData } 
 
 // Bound from ctx on each render/wire:
 let S, t, render, sv, scheduleSync, today,
-    getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, autoGross, applyTax,
+    getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, earningsForRender,
     getTaxPct, isHolAuto, getWage,
     getDeductionMode, getInsurance, careRateOfGross, insuranceRate,
     rulesRows, getUpcomingHolidays, buildStats, wizT,
     HOLIDAYS, appFooter, showSuccess, switchTab,
     openWorkplace, openShare, openImport, openAllHolidays;
 const bind = ctx => ({ S, t, render, sv, scheduleSync, today,
-    getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, autoGross, applyTax,
+    getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, earningsForRender,
     getTaxPct, isHolAuto, getWage,
     getDeductionMode, getInsurance, careRateOfGross, insuranceRate,
     rulesRows, getUpcomingHolidays, buildStats, wizT,
@@ -60,12 +61,13 @@ function targetLabel(value){
 }
 
 function earnedThisMonth(){
-  const now=pd(today()), logs=getLogs();
+  const env=earningsForRender();
+  const now=pd(env.todayStr()), logs=env.getLogs();
   let gross=0;
   for(let d=1;d<=now.getDate();d++){
-    gross+=autoGross(mkds(now.getFullYear(),now.getMonth(),d),logs);
+    gross+=liveGrossIn(env,mkds(now.getFullYear(),now.getMonth(),d),logs);
   }
-  return applyTax(gross);
+  return env.applyTax(gross);
 }
 
 function holidayBadge(enabled){
@@ -79,6 +81,7 @@ export function buildSettings(ctx){
   const taxPct=getTaxPct();
   const rules=rulesRows();
   const holA=isHolAuto();
+  const weekStart=S.weekStart;
   const currentWage=getWage();
 
   // ── Wage timeline rows (newest first) ────────────────────────────────────
@@ -435,7 +438,27 @@ export function buildSettings(ctx){
 
   </div><!-- /s2-row -->
 
-  <!-- ── Row 3: Wage Calculation Rules ── -->
+  <div class="s3-card s3-calendar">
+    <div class="sr-header-left">
+      <div class="s3-icon-badge s3-icon-badge--purple s3-icon-badge--lg">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18M8 15h2"/></svg>
+      </div>
+      <div>
+        <div class="sr-header-title">${t('tabCal')}</div>
+        <div id="week-start-label">${t('weekStartsOn')}</div>
+      </div>
+    </div>
+    <div class="ded-seg" id="week-start" role="radiogroup" aria-labelledby="week-start-label">
+      <div class="ded-seg-pill" aria-hidden="true"></div>
+      ${t('dn').slice(0,2).map((name,i)=>`
+        <label class="ded-tog">
+          <input type="radio" name="week-start" value="${i}"${i===weekStart?' checked':''}>
+          ${name}
+        </label>`).join('')}
+    </div>
+  </div>
+
+  <!-- Wage Calculation Rules -->
   <div class="s3-card s3-card--rules${S.rulesCollapsed?' s3-card--rules-collapsed':''}">
     <div class="sr-header" id="sr-header" role="button" tabindex="0" aria-controls="sr-list" aria-expanded="${S.rulesCollapsed?'false':'true'}">
       <div class="sr-header-left">
@@ -920,14 +943,30 @@ function buildExportCardInline(){
     </div>`;
 }
 
+// A single outside-click handler shared across mounts. Don't retain a
+// detached Settings pane and all its controls on every tab switch.
+function closeExportDropdowns(){
+  document.querySelectorAll('#export-card .asm-sort-menu--open').forEach(menu=>{
+    menu.classList.remove('asm-sort-menu--open');
+    menu.parentElement.querySelector('.asm-sort-trigger')?.setAttribute('aria-expanded','false');
+  });
+}
+
 export function wireSettings(ctx){
   bind(ctx);
-  // Toggle fade mask on timeline scroll wrapper
-  const swScroll=document.querySelector('.sw-timeline-scroll');
+  document.getElementById('week-start')?.addEventListener('change',e=>{
+    sv('wt4_week_start',Number(e.target.value));
+    scheduleSync();
+  });
+  // Only long timelines have a fade. Measure after layout, when the row
+  // sizes change, instead of forcing layout on mount and checking each scroll.
+  const swScroll=document.querySelector('.sw-timeline-scroll--scrollable');
   if(swScroll){
-    const checkFull=()=>swScroll.classList.toggle('sw-timeline-scroll--full',swScroll.scrollHeight<=swScroll.clientHeight+2);
-    checkFull();
-    swScroll.addEventListener('scroll',checkFull,{passive:true});
+    const observer=new ResizeObserver(()=>{
+      if(!swScroll.isConnected){observer.disconnect();return;}
+      swScroll.classList.toggle('sw-timeline-scroll--full',swScroll.scrollHeight<=swScroll.clientHeight+2);
+    });
+    observer.observe(swScroll.querySelector('.sw-timeline'));
   }
 
   const showWageAddBtn=document.getElementById('show-wage-add-form');
@@ -1489,7 +1528,8 @@ export function wireSettings(ctx){
       if(radioPdf) radioPdf.classList.toggle('sexp-tile-radio--on',fmt==='pdf');
       refreshExpSummary();
     }
-    setFormat(_expFormat);
+    // The markup already reflects the saved format. Build the summary once
+    // at the end of setup and only persist a format on a user change.
     csvTile?.addEventListener('click',()=>setFormat('csv'));
     pdfTile?.addEventListener('click',()=>setFormat('pdf'));
 
@@ -1522,37 +1562,25 @@ export function wireSettings(ctx){
       });
     }
     // ── Shared: close all desktop dropdowns ──────────────────────────────────────────────────────────────
-    const _allDropIds=[
-      {menu:'#sexp-from-menu', trigger:'#sexp-from-trigger'},
-      {menu:'#sexp-to-menu',   trigger:'#sexp-to-trigger'},
-      {menu:'#sexp-lang-menu', trigger:'#sexp-lang-trigger'},
-    ];
-    function closeAllDropdowns(){
-      _allDropIds.forEach(({menu:mSel,trigger:tSel})=>{
-        card.querySelector(mSel)?.classList.remove('asm-sort-menu--open');
-        card.querySelector(tSel)?.setAttribute('aria-expanded','false');
-      });
+    function toggleDropdown(trigger,menu){
+      const wasOpen=menu.classList.contains('asm-sort-menu--open');
+      closeExportDropdowns();
+      if(wasOpen)return;
+      menu.classList.add('asm-sort-menu--open');
+      trigger.setAttribute('aria-expanded','true');
+      document.addEventListener('click',closeExportDropdowns,{once:true});
     }
 
-        function wireMonthDrop(role){
+    function wireMonthDrop(role){
       const trigger=card.querySelector(`#sexp-${role}-trigger`);
       const menu   =card.querySelector(`#sexp-${role}-menu`);
       if(!trigger||!menu)return;
-      const otherRole=role==='from'?'to':'from';
-      function close(){menu.classList.remove('asm-sort-menu--open');trigger.setAttribute('aria-expanded','false');}
-      function closeOther(){
-        const otherMenu=card.querySelector(`#sexp-${otherRole}-menu`);
-        const otherTrigger=card.querySelector(`#sexp-${otherRole}-trigger`);
-        otherMenu?.classList.remove('asm-sort-menu--open');
-        otherTrigger?.setAttribute('aria-expanded','false');
-      }
-      function open() {closeAllDropdowns();menu.classList.add('asm-sort-menu--open');trigger.setAttribute('aria-expanded','true');}
-      trigger.addEventListener('click',e=>{e.stopPropagation();menu.classList.contains('asm-sort-menu--open')?close():open();});
+      trigger.addEventListener('click',e=>{e.stopPropagation();toggleDropdown(trigger,menu);});
       menu.querySelectorAll('.sexp-month-opt').forEach(li=>{
         li.addEventListener('click',e=>{
           e.stopPropagation();
           const chosen=li.dataset.ym;
-          close();
+          closeExportDropdowns();
           if(role==='from'){_from=chosen;if(_from>_to){_to=_from;refreshMonthDrop('to',_to);}}
           else{_to=chosen;if(_to<_from){_from=_to;refreshMonthDrop('from',_from);}}
           refreshMonthDrop(role,chosen);
@@ -1560,7 +1588,6 @@ export function wireSettings(ctx){
           validateRange();refreshExpSummary();refreshDrLabel();
         });
       });
-      document.addEventListener('click',()=>close());
     }
     wireMonthDrop('from');
     wireMonthDrop('to');
@@ -1584,9 +1611,7 @@ export function wireSettings(ctx){
       const valEl  =card.querySelector(valId);
       if(!trigger||!menu)return;
       const checkSVG2=`<svg class="asm-sort-check" width="12" height="9" viewBox="0 0 12 9" fill="none"><path d="M1 4l3.5 3.5L11 1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-      function close(){menu.classList.remove('asm-sort-menu--open');trigger.setAttribute('aria-expanded','false');}
-      trigger.addEventListener('click',e=>{e.stopPropagation();menu.classList.contains('asm-sort-menu--open')?close():(closeAllDropdowns(),menu.classList.add('asm-sort-menu--open'),trigger.setAttribute('aria-expanded','true'));});
-      document.addEventListener('click',()=>close());
+      trigger.addEventListener('click',e=>{e.stopPropagation();toggleDropdown(trigger,menu);});
       menu.querySelectorAll(optClass).forEach(li=>{
         li.addEventListener('click',e=>{
           e.stopPropagation();
@@ -1599,7 +1624,7 @@ export function wireSettings(ctx){
             if(isActive&&!ex) o.insertAdjacentHTML('beforeend',checkSVG2);
             if(!isActive&&ex) ex.remove();
           });
-          close();
+          closeExportDropdowns();
         });
       });
     }
@@ -1638,57 +1663,38 @@ export function wireSettings(ctx){
 
     // ── Drag-to-dismiss on handle ───────────────────────────────────────────────────────────
     (function wireDragDismiss(){
-      const handle=document.querySelector('.sexp-bs-handle');
-      if(!handle||!bs)return;
-      let startY=0, currentY=0, dragging=false;
+      const handle=bs?.querySelector('.sexp-bs-handle');
+      const backdrop=bsOverlay?.querySelector('.sexp-bs-backdrop');
+      if(!handle||!backdrop)return;
+      let pointer=null, startY=0, fadeDistance=0;
       const DISMISS_THRESHOLD=80; // px down to trigger close
 
-      function onStart(e){
-        dragging=true;
-        startY=e.touches?e.touches[0].clientY:e.clientY;
-        currentY=0;
-        // Disable transition while dragging so sheet follows finger exactly
-        bs.style.transition='none';
-      }
-
-      function onMove(e){
-        if(!dragging)return;
-        e.preventDefault(); // prevent page scroll while dragging handle
-        const y=(e.touches?e.touches[0].clientY:e.clientY)-startY;
-        if(y<0)return; // don't allow dragging up
-        currentY=y;
+      // Capture only a drag that starts on the handle. A non-passive document
+      // touchmove listener would block native scrolling even on other tabs.
+      handle.addEventListener('pointerdown',e=>{
+        if(pointer!==null || e.button!==0 || !e.isPrimary)return;
+        handle.setPointerCapture(e.pointerId);
+        pointer=e.pointerId;
+        startY=e.clientY;
+        fadeDistance=Math.max(1,bs.offsetHeight/2);
+        bs.style.transition=backdrop.style.transition='none';
+      });
+      handle.addEventListener('pointermove',e=>{
+        if(e.pointerId!==pointer)return;
+        const y=Math.max(0,e.clientY-startY);
         bs.style.transform=`translateY(${y}px)`;
-        // Fade backdrop proportionally
-        const progress=Math.min(y/(bs.offsetHeight*0.5),1);
-        const backdrop=document.getElementById('sexp-bs-backdrop');
-        if(backdrop) backdrop.style.background=`rgba(0,0,0,${0.55*(1-progress)})`;
+        backdrop.style.opacity=Math.max(0,1-y/fadeDistance);
+      });
+      function onEnd(e){
+        if(e.pointerId!==pointer)return;
+        pointer=null;
+        bs.style.transition=backdrop.style.transition='';
+        bs.style.transform=backdrop.style.opacity='';
+        if(e.type==='pointerup' && e.clientY-startY>=DISMISS_THRESHOLD)closeBS();
       }
-
-      function onEnd(){
-        if(!dragging)return;
-        dragging=false;
-        bs.style.transition=''; // restore CSS transition
-        if(currentY>=DISMISS_THRESHOLD){
-          // Snap closed
-          bs.style.transform='';
-          const backdrop=document.getElementById('sexp-bs-backdrop');
-          if(backdrop) backdrop.style.background='';
-          closeBS();
-        }else{
-          // Snap back open
-          bs.style.transform='';
-          const backdrop=document.getElementById('sexp-bs-backdrop');
-          if(backdrop) backdrop.style.background='';
-        }
-      }
-
-      handle.addEventListener('touchstart',onStart,{passive:false});
-      document.addEventListener('touchmove',onMove,{passive:false});
-      document.addEventListener('touchend',onEnd);
-      // Mouse fallback for desktop testing
-      handle.addEventListener('mousedown',onStart);
-      document.addEventListener('mousemove',onMove);
-      document.addEventListener('mouseup',onEnd);
+      handle.addEventListener('pointerup',onEnd);
+      handle.addEventListener('pointercancel',onEnd);
+      handle.addEventListener('lostpointercapture',onEnd);
     })();
 
     function showPresetView(){

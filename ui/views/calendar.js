@@ -106,7 +106,7 @@ function getWeekStarts(y,m){
 // day cell: from its own week alone, carrying the index the engine needs to
 // decide whether it is inside the month on show. Weeks here run Monday–Sunday
 // because that is what the shift pattern is anchored to — so the bar covers a
-// slightly different distance from the grid over the same transition, which is
+// slightly different distance from a Sunday-first grid, which is
 // fine: they share the progress, not the distance.
 function weekPillHTML(wi, focus){
   const ws=weekDate(wi), sh=shiftFor(ws), d=pd(ws);
@@ -137,7 +137,7 @@ function dayCellHTML(s, todayStr, logs, focusKey){
     ? (plannedPayIn(env,s,logs)?.eff ?? 0) : 0;
   const planned=future && (workedLog || plannedCredit>0);
   const effHrs=!future && (dw!==0 || hol) ? autoEff(s,logs) : 0;
-  const autoSun=dw===0&&!hol&&!workedLog&&(future ? plannedCredit>0 : allWeekdaysLogged(s));
+  const autoSun=dw===0&&!hol&&!workedLog&&(future ? plannedCredit>0 : allWeekdaysLogged(s,logs));
   const autoHol=hol&&!workedLog&&(effHrs>0 || plannedCredit>0);
   const dayShift=logs[s]?.shiftOverride||shiftFor(s);
   const isNight=dayShift==='night';
@@ -193,20 +193,20 @@ function dayCellHTML(s, todayStr, logs, focusKey){
 // materialised part-way through a transition arrive already ghosted correctly
 // rather than flashing as in-month until the next commit. Logs and today are
 // read once per range, not once per cell.
-function weekRowsHTML(from, to, focus){
+function weekRowsHTML(from, to, focus, weekStart){
   const todayStr=today(), logs=getLogs();
   const key=focus?`${focus.y}-${pad(focus.m+1)}`:'';
   let out='';
   for(let r=from;r<=to;r++)
-    for(let c=0;c<7;c++) out+=dayCellHTML(cellDate(r,c), todayStr, logs, key);
+    for(let c=0;c<7;c++) out+=dayCellHTML(cellDate(r,c,weekStart), todayStr, logs, key);
   return out;
 }
 
 // Does this month contain a double shift? Drives the legend's third chip. Read
 // off the month rather than collected while building cells, because cells are
 // now built per week and a week belongs to two months.
-function monthHasDouble(y,m){
-  const logs=getLogs(), n=new Date(y,m+1,0).getDate();
+function monthHasDouble(y,m,logs){
+  const n=new Date(y,m+1,0).getDate();
   for(let d=1;d<=n;d++){
     const s=mkds(y,m,d);
     const le=logs[s];
@@ -263,7 +263,7 @@ function chromeParts(y,m){
   const nowD=new Date();
   const isCurrentMonth=(y===nowD.getFullYear()&&m===nowD.getMonth());
   const dir = isCurrentMonth ? 0
-    : (monthRow(nowD.getFullYear(),nowD.getMonth()) < monthRow(y,m) ? -1 : 1);
+    : (nowD.getFullYear()*12+nowD.getMonth() < y*12+m ? -1 : 1);
   const todayPill=isCurrentMonth?'':
     `<button class="cal-today" id="cal-today">`
     +`<span class="cal-today-dir${dir>0?' cal-today-dir--down':''}">${CARET}</span>`
@@ -278,7 +278,7 @@ function chromeParts(y,m){
     legend:
       `<span class="cal-leg-item cal-leg-item--day"><i class="fa-solid fa-sun"></i> ${t('dayShift')}</span>
        <span class="cal-leg-item cal-leg-item--night"><i class="fa-solid fa-moon"></i> ${t('nightShift')}</span>
-       ${monthHasDouble(y,m)?`<span class="cal-leg-item cal-leg-item--double"><i class="fa-solid fa-rotate"></i> ${t('doubleShift')}</span>`:''}
+       ${monthHasDouble(y,m,logs)?`<span class="cal-leg-item cal-leg-item--double"><i class="fa-solid fa-rotate"></i> ${t('doubleShift')}</span>`:''}
        <span class="cal-leg-item cal-leg-item--auto"><i class="fa-solid fa-mug-hot"></i> ${t('dayOff')}</span>
        <span class="shift-hint">${t('shiftHint')}</span>`
   };
@@ -293,9 +293,13 @@ export function buildCal(ctx){
   bind(ctx);
   const y=S.calY, m=S.calM;
   const p=chromeParts(y,m);
-  const dh=t('dh');
-  const r0=monthRow(y,m), w0=monthWeek(y,m);
-  const cells=weekRowsHTML(r0, r0+WINDOW_ROWS-1, {y,m});
+  const dh=t('dh'), {weekStart=0}=S;
+  const headers=dh.map((_,col)=>{
+    const day=(col+weekStart)%7;
+    return `<div class="dh${day===0?' sun':day===6?' sat':''}">${dh[day]}</div>`;
+  }).join('');
+  const r0=monthRow(y,m,weekStart), w0=monthWeek(y,m);
+  const cells=weekRowsHTML(r0, r0+WINDOW_ROWS-1, {y,m}, weekStart);
   return`<div class="card cal-card">
     <div class="cal-hdr">
       <div class="cal-title">
@@ -312,7 +316,7 @@ export function buildCal(ctx){
     <div class="week-bar"><div class="wsb-strip">${weekPillsHTML(w0, monthWeekEnd(y,m), {y,m})}</div></div>
     <div class="cal-fold${p.quickLog?'':' cal-fold--empty'}" id="cal-fold-quick"><div class="cal-fold-in">${p.quickLog}</div></div>
     <div class="cal-grid">
-      <div class="cal-dow">${dh.map((d,i)=>`<div class="dh${i===0?' sun':i===6?' sat':''}">${d}</div>`).join('')}</div>
+      <div class="cal-dow">${headers}</div>
       <div class="cal-ribbon-vp">
         <div class="cal-ribbon-sizer" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="cal-ribbon">${cells}</div>
@@ -337,10 +341,11 @@ export function wireCalendar(ctx){
   card.dataset.calBound='1';
 
   if(_ribbon) _ribbon.destroy();
+  const weekStart=S.weekStart;
   _ribbon=createRibbon({
-    card,
+    card, weekStart,
     start:{ y:S.calY, m:S.calM },
-    buildRows:weekRowsHTML,
+    buildRows:(from,to,focus)=>weekRowsHTML(from,to,focus,weekStart),
     buildWeeks:weekPillsHTML,
     monthLabel:ym=>t('mn')[ym.m],
     onCommit:commitMonth,

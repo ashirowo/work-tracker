@@ -141,6 +141,7 @@ function stage(dir, tab){
 // the track shows exactly what it will show once it is in flow at scroll `ty`.
 function placeGhost(el){
   const sy = window.scrollY;
+  if(!sy) return 0; // Every destination can land at the top.
   const trackTop = track.getBoundingClientRect().top + sy;
   // Everything under the track — the footer and the bar's bottom clearance —
   // survives the swap, so it counts towards how far the destination scrolls.
@@ -282,6 +283,7 @@ function swap(tab){
 function bindGestures(){
   let sx = 0, sy = 0, mode = 0, live = false;
   let lastX = 0, lastT = 0, vx = 0, from = '';
+  let dragWidth = 0, highlighted = '';
 
   vp.addEventListener('touchstart', e => {
     live = false;
@@ -307,7 +309,10 @@ function bindGestures(){
       if(Math.abs(rx) < AXIS_PX && Math.abs(ry) < AXIS_PX) return;
       mode = Math.abs(rx) > Math.abs(ry) ? 2 : 1;
       if(mode === 1){ live = false; return; }
-      from = activeTab();
+      highlighted = from = activeTab();
+      // Measure before staging writes. The page and gutter keep their width
+      // through a drag, so touchmove needn't flush layout on every sample.
+      dragWidth = pageW();
       busy = true;
       track.classList.add('is-paging');
       lastX = x; lastT = e.timeStamp;
@@ -321,7 +326,7 @@ function bindGestures(){
   }, { passive:true });
 
   function paint(rx){
-    const W = pageW();
+    const W = dragWidth;
     const dir = rx < 0 ? 1 : (rx > 0 ? -1 : 0);
     const i = TABS.indexOf(from);
     const g = dir ? stage(dir, TABS[i + dir * forwardSide()]) : null;
@@ -335,7 +340,11 @@ function bindGestures(){
     // owns more of the screen than the one it is replacing.
     const p = g ? Math.min(1, Math.abs(px) / W) : 0;
     dragPill(from, g ? g.tab : from, p);
-    setActive(g && p >= 0.5 ? g.tab : from);
+    const next = g && p >= 0.5 ? g.tab : from;
+    if(next !== highlighted){
+      highlighted = next;
+      setActive(next);
+    }
   }
 
   const release = e => {
@@ -348,7 +357,7 @@ function bindGestures(){
     // flick, so the velocity is dropped. Same rule as the calendar ribbon.
     const v = (e.timeStamp - lastT) < 80 ? vx : 0;
     const flick = Math.abs(v) >= FLICK_V && (v < 0 ? 1 : -1) === dir;
-    const go = e.type !== 'touchcancel' && !!g && (Math.abs(curX) / pageW() >= COMMIT_P || flick);
+    const go = e.type !== 'touchcancel' && !!g && (Math.abs(curX) / dragWidth >= COMMIT_P || flick);
 
     setActive(go ? g.tab : from);
     restPill();

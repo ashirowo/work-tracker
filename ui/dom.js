@@ -9,6 +9,17 @@
 // guards values supplied programmatically or restored from older drafts.
 export const wageInputAttrs = 'type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{1,6}" required';
 
+// Reuse the text node during count-ups. Replacing it on every frame also
+// wakes the mobile navigation observer for every animated number.
+export function setCounterText(el, value) {
+  const node = el.firstChild;
+  if (node?.nodeType === 3 && !node.nextSibling) {
+    if (node.data !== value) node.data = value;
+  } else {
+    el.textContent = value;
+  }
+}
+
 export function animateModalClose(selector, callback) {
   const overlays = document.querySelectorAll(selector);
   if (!overlays.length) { callback(); return; }

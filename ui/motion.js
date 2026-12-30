@@ -1,4 +1,4 @@
-import { won } from './dom.js';
+import { won, setCounterText } from './dom.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // ui/motion.js — the app's shared animation physics (Phase 8).
 //
@@ -79,23 +79,23 @@ export function animateStatsHero(){
     const net=lerp(from.net,netTarget,prog);
     const pct=lerp(from.pct,pctTarget,prog);
     const roundedNet=Math.round(net);
-    if(valEl)valEl.textContent=won(roundedNet);
+    if(valEl)setCounterText(valEl,won(roundedNet));
     if(earnedEl && plannedEl){
       // Use the same spring and keep the displayed amounts additive on every frame.
       const earned=Math.round(lerp(from.earned,earnedTarget,prog));
-      earnedEl.textContent=won(earned);
-      plannedEl.textContent=won(roundedNet-earned);
+      setCounterText(earnedEl,won(earned));
+      setCounterText(plannedEl,won(roundedNet-earned));
     }
     if(arcEl){
       const dash=(Math.min(pct,100)/100)*circ;
       arcEl.setAttribute('stroke-dasharray',dash+' '+(circ-dash));
     }
-    if(pctEl)pctEl.textContent=Math.round(pct)+'%';
+    if(pctEl)setCounterText(pctEl,Math.round(pct)+'%');
     for(let i=0;i<countEls.length;i++){
       const c=countEls[i];
       const v=lerp(fromCount(i),c.target,prog);
       const text=c.dp?v.toFixed(c.dp):Math.round(v).toString();
-      c.el.textContent=french?text.replace('.',','):text;
+      setCounterText(c.el,french?text.replace('.',','):text);
     }
     for(let i=0;i<barEls.length;i++){
       const b=barEls[i];
@@ -176,7 +176,6 @@ export function animateStatsHero(){
     else{
       _statsHeroRAF=0;
       _statsHeroRunKey=null;
-      paint(1); // snap exact final
       commit();
       heroSettlePulse();
     }

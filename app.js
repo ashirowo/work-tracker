@@ -197,7 +197,7 @@ function toggleShift(ws){
 
 // ── Sunday auto-credit: work required on each non-holiday weekday ──────────────
 // (rule lives in domain/earnings.js, Phase 4)
-function allWeekdaysLogged(s){ return allWeekdaysLoggedIn(APP_ENV, s); }
+function allWeekdaysLogged(s,logs){ return allWeekdaysLoggedIn(APP_ENV, s, logs); }
 
 // ── Wage calculation ──────────────────────────────────────────────────────────
 // Phase 1: the calculator moved VERBATIM to calc.js (single source of truth,
@@ -258,6 +258,7 @@ let S={
   // 'ko', not 'en' — the app's default language (see detectLang in
   // onboarding/onboarding.js). Reached only when no preference is stored yet.
   lang:normLang(ld('wt4_lang','ko')),theme:ld('wt4_theme','dark'),holAuto:ld('wt4_hol_auto',true),
+  get weekStart(){ return ld('wt4_week_start',0)===1 ? 1 : 0; },
   taxRate:ld('wt4_tax_rate',DEFAULT_TAX),
   targetDefaults:ld('wt4_target_defaults',{}),
   monthlyTargets:ld('wt4_monthly_targets',{}),
@@ -310,11 +311,22 @@ function applyTheme(){document.documentElement.setAttribute('data-theme',S.theme
 // so wage-history edits reflect everywhere immediately; rules live in domain/earnings.js.
 function liveGross(ds, logsArg){ return liveGrossIn(APP_ENV, ds, logsArg); }
 
-// autoGross / autoEff: wrappers used throughout the render layer.
-// autoGross delegates entirely to liveGross — one definition, no divergence.
-function autoGross(ds, logsArg){
-  return liveGross(ds, logsArg);
+// Read once per synchronous totals calculation. Views receive this factory,
+// so a later render (including after a sync or edit) always reads fresh data.
+function earningsForRender(){
+  const logs=getLogs(), shifts=getShifts(), wages=getWages();
+  const profile=getProfile(), rate=deductionRate(), date=today();
+  return {
+    ...APP_ENV,
+    getLogs:()=>logs,
+    getProfile:()=>profile,
+    todayStr:()=>date,
+    wageFor:ds=>wageForIn(wages,ds),
+    shiftFor:ds=>shiftForIn(shifts,ds),
+    applyTax:gross=>applyDeductionRate(gross,rate),
+  };
 }
+
 function autoEff(ds, logsArg){ return autoEffIn(APP_ENV, ds, logsArg); }
 
 // Modal context — the app-owned surface the extracted modal modules receive
@@ -360,11 +372,9 @@ function calendarCtx(){
            buildQuickLogEntry, autoEff, env:APP_ENV, ensureHolidays, HOLIDAYS,
            showUndoToast, openDayModal, refreshStats };
 }
-// The Overview view's surface. `env` is APP_ENV — the earnings
-// capability record domain/projections.js computes over.
+// The Overview view's surface.
 function overviewCtx(){
-  return { S, t, env:APP_ENV, today, getLogs, shiftFor, applyTax, liveGross,
-           autoGross, switchTab,
+  return { S, t, earningsForRender, today, switchTab,
            openDayModal, openAllShifts: () => buildAllShiftsModal(modalCtx()) };
 }
 // The onboarding flow's surface. openImportModal wraps the
@@ -379,7 +389,7 @@ function onboardingCtx(){
 // view). HOLIDAYS is the live app-owned map (mutated in place by the service).
 function settingsCtx(){
   return { S, t, render, sv, scheduleSync, today,
-           getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, autoGross, applyTax,
+           getWages, getLogs, saveLogs, wageFor, shiftFor, calcWage, earningsForRender,
            getTaxPct, isHolAuto, getWage,
            getDeductionMode, getInsurance, careRateOfGross, insuranceRate,
            rulesRows, getUpcomingHolidays, buildStats, wizT,
@@ -393,8 +403,8 @@ function settingsCtx(){
 // sync helpers run outside the render cycle. All members are stable refs; the
 // reassigned CURRENT_USER passes as the currentUser() accessor.
 function headerCtx(){
-  return { S, t, render, sv, switchTab, env:APP_ENV, currentUser: () => CURRENT_USER,
-           getLogs, autoGross, autoEff, applyTax, getActiveDeductionPct, getDeductionNoun };
+  return { S, t, render, sv, switchTab, earningsForRender, currentUser: () => CURRENT_USER,
+           getActiveDeductionPct, getDeductionNoun };
 }
 
 // ── Render ────────────────────────────────────────────────────────────────────

@@ -1,11 +1,11 @@
 import { targetFor, arabicWonLabel } from '../../domain/salary-target.js';
-import { won, numberLocale, comparisonHTML, compactHours } from '../dom.js';
+import { won, numberLocale, comparisonHTML, compactHours, setCounterText } from '../dom.js';
 import { LANG_LOCALE } from '../../translations.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // ui/views/overview.js — the Overview tab (Phase 8d).
 //
 // buildOverview renders the data object computed by domain/projections.js
-// (passed through ctx as `env` → computeOverviewData). This module owns the
+// (computed with fresh earnings inputs for each render). This module owns the
 // tab's full render surface: the live dashboard, the first-run empty state
 // (buildOverviewEmpty + wireOverviewEmpty), the count-up / entrance
 // choreography (initOverviewMotion family, module-local registries), both
@@ -20,12 +20,11 @@ import { LANG_LOCALE } from '../../translations.js';
 import { pad, mkds, pd } from '../../core/dates.js';
 import { entryHours, isWorked, isDayOff } from '../../domain/log-entries.js';
 import { computeOverviewData } from '../../domain/projections.js';
+import { liveGrossIn } from '../../domain/earnings.js';
 
 // Bound from ctx on each render/wire:
-let S, t, env, today, getLogs, shiftFor, applyTax, liveGross, autoGross,
-    switchTab, openDayModal, openAllShifts;
-const bind = ctx => ({ S, t, env, today, getLogs, shiftFor, applyTax, liveGross,
-    autoGross, switchTab, openDayModal, openAllShifts } = ctx);
+let S, t, earningsForRender, today, switchTab, openDayModal, openAllShifts;
+const bind = ctx => ({ S, t, earningsForRender, today, switchTab, openDayModal, openAllShifts } = ctx);
 
 export function overviewDate(date, lang, includeDay=true){
   return date.toLocaleDateString(LANG_LOCALE[lang], {
@@ -88,7 +87,8 @@ function salaryCard(amount=null,count=0,hours=null){
 
 export function buildOverview(ctx){
   bind(ctx);
-  const logs=getLogs(),todayStr=today();
+  const env=earningsForRender();
+  const logs=env.getLogs(),todayStr=env.todayStr();
   // A plan for a later month alone cannot populate this month's forecast.
   if(!Object.entries(logs).some(([ds,log])=>ds.slice(0,7)<=todayStr.slice(0,7) && (isWorked(log) || log.holCreditOverride))) return buildOverviewEmpty();
 
@@ -131,12 +131,12 @@ export function buildOverview(ctx){
     .slice(0,6);
   const dn=t('dn');
   const recentHTML=allLogEntries.length?allLogEntries.map(([ds,l])=>{
-    const sh=(l.shiftOverride)||shiftFor(ds);
+    const sh=l.shiftOverride||env.shiftFor(ds);
     const shLabel=sh==='double'?`<i class="fa-solid fa-rotate"></i> ${t('doubleShift')}`:sh==='night'?`<i class="fa-solid fa-moon"></i> ${t('nightShift')}`:`<i class="fa-solid fa-sun"></i> ${t('dayShift')}`;
     const shCls=sh==='double'?'rs-shift--double':sh==='night'?'rs-shift--night':'rs-shift--day';
     const {reg,ot}=entryHours(l);
     const totalH=(sh==='double'?0:reg)+ot;
-    const net=applyTax(liveGross(ds,logs));
+    const net=env.applyTax(liveGrossIn(env,ds,logs));
     const isToday=ds===todayStr;
     return`<div class="rs-item">
       <div class="rs-left">
@@ -652,16 +652,17 @@ let _ovIO=null;              // IntersectionObserver for scroll reveal
 const _ovSpring=x=>{ if(x>=1)return 1; const l=5.5; return 1-Math.exp(-l*x)*(1+l*x); };
 const OV_DUR=950;
 
+function paintOverviewValue(it,v){
+  if(it.kind==='bar') it.el.style.width=Math.max(0,Math.min(100,v)).toFixed(2)+'%';
+  else setCounterText(it.el,it.pre+(it.dp?v.toFixed(it.dp):Math.round(v).toLocaleString(numberLocale()))+it.suf);
+}
+
 // Count up a set of {el,target,from,dp,pre,suf,delay,kind} items on one shared
 // rAF clock. Returns nothing; cancels any previous loop first.
 function _ovRunCountup(items){
   if(_ovRAF){ cancelAnimationFrame(_ovRAF); _ovRAF=0; }
   if(!items.length) return;
-  const fmt=(it,v)=>it.pre+(it.dp?v.toFixed(it.dp):Math.round(v).toLocaleString(numberLocale()))+it.suf;
-  const paint=(it,v)=>{
-    if(it.kind==='bar') it.el.style.width=Math.max(0,Math.min(100,v)).toFixed(2)+'%';
-    else it.el.textContent=fmt(it,v);
-  };
+  const paint=paintOverviewValue;
   // Suspend bar CSS width-transitions for the sweep so the spring owns the frame.
   items.forEach(it=>{ if(it.kind==='bar') it.el.style.transition='none'; paint(it,it.from); });
   let start=0;
@@ -724,7 +725,7 @@ function initOverviewMotion(){
     // flashes before its card is revealed.
     all.forEach(it=>{
       if(it.kind==='bar'){ it.el.style.transition='none'; it.el.style.width='0%'; }
-      else it.el.textContent=it.pre+(it.dp?(0).toFixed(it.dp):'0')+it.suf;
+      else setCounterText(it.el,it.pre+(it.dp?(0).toFixed(it.dp):'0')+it.suf);
     });
     commit(); // targets are known; the loop from here is purely visual
 
@@ -777,11 +778,7 @@ function initOverviewMotion(){
 let _ovBatch=[];
 function _ovAppendCountup(items){
   const now=performance.now();
-  const fmt=(it,v)=>it.pre+(it.dp?v.toFixed(it.dp):Math.round(v).toLocaleString(numberLocale()))+it.suf;
-  const paint=(it,v)=>{
-    if(it.kind==='bar') it.el.style.width=Math.max(0,Math.min(100,v)).toFixed(2)+'%';
-    else it.el.textContent=fmt(it,v);
-  };
+  const paint=paintOverviewValue;
   // Prep each incoming item BEFORE checking whether a loop is running: rebase
   // its clock to now (so a card revealed later still respects its internal
   // per-number stagger from its own reveal), suspend bar width-transitions, and
@@ -1068,7 +1065,8 @@ async function renderMonthBarChart(){
   }
   if(_monthBarChart){ _monthBarChart.destroy(); _monthBarChart=null; }
 
-  const logs=getLogs(),todayStr=today();
+  const env=earningsForRender();
+  const logs=env.getLogs(),todayStr=env.todayStr();
   const now=new Date(),curY=now.getFullYear(),curMo=now.getMonth();
   const daysInCur=new Date(curY,curMo+1,0).getDate();
   const labels=[],values=[];
@@ -1077,13 +1075,13 @@ async function renderMonthBarChart(){
   for(let d=1;d<=daysInCur;d++){
     const ds=mkds(curY,curMo,d);
     if(ds>todayStr) break;
-    const g=autoGross(ds,logs);
+    const g=liveGrossIn(env,ds,logs);
     const entry=logs[ds];
     const off=!isWorked(entry);
     if(g>0||isDayOff(entry)){
       // Holidays take precedence over both worked shifts and automatic credits.
-      const kind=env.isHol(ds)?'holiday':off?'off':entry.shiftOverride||shiftFor(ds);
-      bars.push({day:d, value:applyTax(g), kind});
+      const kind=env.isHol(ds)?'holiday':off?'off':entry.shiftOverride||env.shiftFor(ds);
+      bars.push({day:d, value:env.applyTax(g), kind});
     }
   }
   if(!bars.length) return;

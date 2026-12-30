@@ -31,14 +31,14 @@ import { signInWithGoogle, signOutUser, scheduleSync, getSyncStatus } from '../f
 import { TR, LANGUAGE_OPTIONS, LANG_LOCALE } from '../translations.js';
 import { mkds } from '../core/dates.js';
 import { isWorked } from '../domain/log-entries.js';
-import { plannedPayIn } from '../domain/earnings.js';
+import { plannedPayIn, entryPayIn, liveGrossIn, autoEffIn } from '../domain/earnings.js';
 import { NAV, WZI, SYNC_ICONS, ICON_SUN, ICON_MOON, ICON_GLOBE, ICON_GOOGLE, ICON_OFFLINE, flagImg } from './icons.js';
 
 // Bound ONCE at boot via initHeader(ctx):
-let S, t, render, sv, switchTab, currentUser, env,
-    getLogs, autoGross, autoEff, applyTax, getActiveDeductionPct, getDeductionNoun;
-export function initHeader(ctx){ ({ S, t, render, sv, switchTab, currentUser, env,
-    getLogs, autoGross, autoEff, applyTax, getActiveDeductionPct, getDeductionNoun } = ctx); }
+let S, t, render, sv, switchTab, currentUser, earningsForRender,
+    getActiveDeductionPct, getDeductionNoun;
+export function initHeader(ctx){ ({ S, t, render, sv, switchTab, currentUser, earningsForRender,
+    getActiveDeductionPct, getDeductionNoun } = ctx); }
 
 // ── Header helpers: greeting + relative sync time ─────────────────────────────
 // Time-based greeting for the brand's secondary label. Falls back to English if
@@ -135,6 +135,8 @@ export function updateOfflineBanner(){
 }
 
 export function buildStats(){
+  const env=earningsForRender();
+  const {getLogs,applyTax}=env;
   const daysInM=new Date(S.calY,S.calM+1,0).getDate();
   const totalDays=daysInM;
   let days=0,hrs=0,gross=0;
@@ -152,7 +154,9 @@ export function buildStats(){
       }
       continue;
     }
-    const g=autoGross(ds,logs),e=autoEff(ds,logs);
+    const entry=logs[ds] ? entryPayIn(env,ds,logs) : null;
+    const g=entry?.gross ?? liveGrossIn(env,ds,logs);
+    const e=entry?.eff ?? autoEffIn(env,ds,logs);
     if(isWorked(logs[ds])) days++;
     if(g>0 || e>0){
       gross+=g;hrs+=e;
@@ -184,7 +188,7 @@ export function buildStats(){
   const daysInPrev=new Date(prevY,prevM+1,0).getDate();
   for(let d=1;d<=daysInPrev;d++){
     const ds=mkds(prevY,prevM,d);
-    prevNet+=applyTax(autoGross(ds,logs));
+    prevNet+=applyTax(liveGrossIn(env,ds,logs));
   }
   const delta=net-prevNet;
   const prevMn=t('mn')[prevM];

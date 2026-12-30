@@ -44,20 +44,20 @@
 import { pad } from '../core/dates.js';
 
 // ── Week-row arithmetic ──────────────────────────────────────────────────────
-// Row 0 is the week beginning Sunday 1970-01-04 (day 3 of the epoch). UTC
+// Row 0 begins Sunday 1970-01-04 or Monday 1970-01-05 (weekStart = 0 or 1). UTC
 // throughout so no row boundary can be moved by a daylight-saving shift.
 const DAY_MS = 86400000;
 const EPOCH_SUNDAY = 3;
 
-export const rowOfYMD = (y, m, d) =>
-  Math.floor((Date.UTC(y, m, d) / DAY_MS - EPOCH_SUNDAY) / 7);
+export const rowOfYMD = (y, m, d, weekStart = 0) =>
+  Math.floor((Date.UTC(y, m, d) / DAY_MS - EPOCH_SUNDAY - weekStart) / 7);
 
 /** First row of the window for a month — the week containing the 1st. */
-export const monthRow = (y, m) => rowOfYMD(y, m, 1);
+export const monthRow = (y, m, weekStart) => rowOfYMD(y, m, 1, weekStart);
 
-/** 'YYYY-MM-DD' for a cell in the ribbon (col 0 = Sunday). */
-export function cellDate(row, col) {
-  const d = new Date((EPOCH_SUNDAY + row * 7 + col) * DAY_MS);
+/** 'YYYY-MM-DD' for a cell in the ribbon (col 0 = weekStart). */
+export function cellDate(row, col, weekStart = 0) {
+  const d = new Date((EPOCH_SUNDAY + weekStart + row * 7 + col) * DAY_MS);
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
@@ -112,12 +112,13 @@ const addMonths = (ym, n) => {
  * @param {object} o
  * @param {HTMLElement} o.card      the .cal-card element
  * @param {{y:number,m:number}} o.start   month already rendered in it
+ * @param {0|1} [o.weekStart] first grid column, independent of shift weeks
  * @param {(from:number,to:number)=>string} o.buildRows  cells for an inclusive row range
  * @param {(y:number,m:number,dir:number)=>void} o.onCommit  target month chosen
  * @param {(y:number,m:number)=>void} o.onSettle            motion finished
  * @param {(label:string)=>string} o.monthLabel   month token text for a step
  */
-export function createRibbon({ card, start, buildRows, buildWeeks, onCommit, onSettle, monthLabel }) {
+export function createRibbon({ card, start, weekStart = 0, buildRows, buildWeeks, onCommit, onSettle, monthLabel }) {
   const vp     = card.querySelector('.cal-ribbon-vp');
   const ribbon = card.querySelector('.cal-ribbon');
   const sizer  = card.querySelector('.cal-ribbon-sizer');
@@ -135,7 +136,7 @@ export function createRibbon({ card, start, buildRows, buildWeeks, onCommit, onS
   let raf = 0, lastTS = 0, travelling = false, destroyed = false;
   let rowH = 0, tokH = 0, barInner = 0, wGap = 0;
   // Inclusive row range currently materialised in the ribbon.
-  let from = monthRow(start.y, start.m), to = from + WINDOW_ROWS - 1;
+  let from = monthRow(start.y, start.m, weekStart), to = from + WINDOW_ROWS - 1;
   // Inclusive Monday-week range materialised in the shift bar — exactly this
   // month's own weeks at rest, four to six of them.
   let wFrom = monthWeek(start.y, start.m), wTo = monthWeekEnd(start.y, start.m);
@@ -157,7 +158,7 @@ export function createRibbon({ card, start, buildRows, buildWeeks, onCommit, onS
     months.set(step, ym);
     return ym;
   }
-  const rowAtStep  = step => { const { y, m } = monthAt(step); return monthRow(y, m); };
+  const rowAtStep  = step => { const { y, m } = monthAt(step); return monthRow(y, m, weekStart); };
   const weekAtStep = step => { const { y, m } = monthAt(step); return monthWeek(y, m); };
   // How many Monday-weeks this month touches — four to six — and therefore how
   // wide one of its pills is when they share the bar.
@@ -167,9 +168,8 @@ export function createRibbon({ card, start, buildRows, buildWeeks, onCommit, onS
   // Position for a fractional step, in rows and in weeks. Piecewise-linear, so
   // every step takes the same TIME regardless of whether that month is 4, 5 or
   // 6 rows tall — the pace of navigation stays constant even though the
-  // distance does not. The bar and the grid cover different distances (Monday
-  // weeks vs Sunday weeks) over the same progress, which is what keeps them in
-  // step with each other rather than merely similar.
+  // distance does not. With a Sunday start the bar and grid can travel
+  // different distances over the same progress.
   const lerpStep = (at, x) => {
     const i = Math.floor(x), f = x - i;
     return f ? at(i) + (at(i + 1) - at(i)) * f : at(i);
@@ -389,10 +389,7 @@ export function createRibbon({ card, start, buildRows, buildWeeks, onCommit, onS
   function paint() {
     if (!travelling) return;
     const forward = document.documentElement.dir === 'rtl' ? -1 : 1;
-    // Four transforms, one scalar. The grid and the shift bar cover different
-    // distances — Sunday weeks down, Monday weeks across — over the same
-    // progress, which is what makes them read as one object rather than two
-    // things that happen to move at the same time.
+    // Four transforms share one progress value, even if the distances differ.
     ribbon.style.transform = `translate3d(0,${(-(rowPos(sp) - from) * rowH).toFixed(2)}px,0)`;
     // The bar's pitch moves with the transition, so the column width is written
     // alongside the offset and the two stay consistent frame to frame. One
@@ -573,7 +570,7 @@ export function createRibbon({ card, start, buildRows, buildWeeks, onCommit, onS
     /** Rows between the top of the window and a date — for the Today hint. */
     offscreenDir(dateStr) {
       const [yy, mm, dd] = dateStr.split('-').map(Number);
-      const r = rowOfYMD(yy, mm - 1, dd);
+      const r = rowOfYMD(yy, mm - 1, dd, weekStart);
       const top = rowAtStep(stepTarget);
       if (r < top) return -1;
       if (r > top + WINDOW_ROWS - 1) return 1;

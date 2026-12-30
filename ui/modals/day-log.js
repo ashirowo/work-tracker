@@ -61,33 +61,46 @@ export function buildModal(ctx){
   const scroller=ov.querySelector('.wm-scroll');
   const panel=ov.querySelector('.wm-modal');
   const drafts=new Map();
-  let capture=renderDay(ctx,ov,scroller);
+  let capture=renderDay(ctx,ov,scroller,null,afterSave);
   attachSheetGestures(ov,closeModal);
   panel.focus({preventScroll:true});
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let transition;
-  function move(step){
-    if(ov.classList.contains('closing')) return;
-    const date=S.modal.date;
-    const next=pd(date);
+  function adjacent(step){
+    const next=pd(S.modal.date);
     next.setDate(next.getDate()+step);
-    const key=mkds(next.getFullYear(),next.getMonth(),next.getDate());
+    return mkds(next.getFullYear(),next.getMonth(),next.getDate());
+  }
+  function showDay(key){
+    if(ov.classList.contains('closing')) return;
     // Keep the header and footer stationary across different day types.
     if(!panel.style.height) panel.style.height=panel.offsetHeight+'px';
-    drafts.set(date,capture());
     S.modal.date=key;
     S.modal.existing=getLogs()[key]||null;
-    capture=renderDay(ctx,ov,scroller,drafts.get(key));
+    capture=renderDay(ctx,ov,scroller,drafts.get(key),afterSave);
+    drafts.delete(key);
     transition?.cancel();
     if(!reduced.matches){
       transition=scroller.animate([{opacity:.75},{opacity:1}],{duration:140,easing:'ease-out'});
     }
   }
+  function move(step){
+    drafts.set(S.modal.date,capture());
+    showDay(adjacent(step));
+  }
+  function afterSave(advance){
+    S.modal.logsChanged=true;
+    // Regular Save returns to unfinished edits before ending the session.
+    const pending=advance ? adjacent(1) : [...drafts].find(([,d])=>d.changed)?.[0];
+    if(!pending) return closeModal();
+    showDay(pending);
+    panel.focus({preventScroll:true});
+  }
   ov.querySelector('#m-prev').addEventListener('click',()=>move(-1));
   ov.querySelector('#m-next').addEventListener('click',()=>move(1));
 }
 
-function renderDay(ctx,ov,scroller,saved){
+function renderDay(ctx,ov,scroller,saved,afterSave){
   const{date,existing}=S.modal;
   const isPlan=()=>date>ctx.today();
   const holDay=isHol(date),sun=isSun(date)&&!isHol(date),sat=isSat(date)&&!isHol(date);
@@ -159,7 +172,9 @@ function renderDay(ctx,ov,scroller,saved){
     document.getElementById('wm2-rate').textContent=won(wage);
     const log=draft();
     const {regHrs:r,otHrs:o}=log;
-    document.getElementById('m-save').disabled=!canSaveDay(log);
+    const disabled=!canSaveDay(log);
+    document.getElementById('m-save').disabled=disabled;
+    document.getElementById('m-save-next').disabled=disabled;
     const credit = creditForHours(r,o);
     const c = calcWage(date,r,o,wage,log.shiftOverride || weekShift,credit);
     const info = document.getElementById('m-hol-info');
@@ -313,7 +328,13 @@ function renderDay(ctx,ov,scroller,saved){
     ${noteHTML}`;
   scroller.scrollTop=0;
   ov.querySelector('.dl-foot').innerHTML=`
-      <button class="btn-pri" id="m-save">${t('save')}</button>
+      <div class="dl-save-row">
+        <button type="button" class="btn-pri" id="m-save">${t('save')}</button>
+        <button type="button" class="btn-sec" id="m-save-next">
+          <span>${t('saveNext')}</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </div>
       ${existing?`<button class="btn-del dl-del" id="m-del">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         <span>${t('del')}</span>
@@ -440,22 +461,31 @@ function renderDay(ctx,ov,scroller,saved){
     discBtn.setAttribute('aria-expanded',String(ms.breakdownOpen));
   });
 
-  const saveBtn=document.getElementById('m-save');
-  if(saveBtn) saveBtn.addEventListener('click',()=>{
+  function save(advance){
+    if(ov.classList.contains('closing')) return;
     const log=draft();
     if(!canSaveDay(log)) return;
     const {regHrs:r,otHrs:o}=log;
     const c=calcWage(date,r,o,wageFor(date),log.shiftOverride || weekShift,creditForHours(r,o));
     const logs=getLogs();
     logs[date]={...log,gross:c.gross,net:c.net,eff:c.eff};
-    saveLogs(logs);closeModal(true);
-  });
+    saveLogs(logs);
+    afterSave(advance);
+  }
+  document.getElementById('m-save').addEventListener('click',()=>save(false));
+  document.getElementById('m-save-next').addEventListener('click',()=>save(true));
 
   // Preserve blanks and hours hidden by day off or double shift.
-  return ()=>({state:ms,reg:regIn.value,ot:otIn.value,note:noteIn.value});
+  const values=()=>[ms.shift,ms.holCredit,ms.dayOff,regIn.value,otIn.value,noteIn.value];
+  const initial=saved?.initial ?? values();
+  return ()=>({
+    state:ms,reg:regIn.value,ot:otIn.value,note:noteIn.value,
+    initial,changed:values().some((value,i)=>value!==initial[i])
+  });
 }
 
 function closeModal(changed){
+  changed ||= S.modal?.logsChanged;
   const ret = S.modal?._returnToAllShifts;
   animateModalClose('#modal-ov', () => {
     document.body.classList.remove('modal-open');

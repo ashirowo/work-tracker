@@ -663,7 +663,16 @@ body.modal-open{overflow:hidden;touch-action:none;}
   flex-direction:column;
   gap:12px;
 }
-.dl-foot > .btn-pri,
+.dl-save-row{display:flex;gap:10px;}
+.dl-save-row > button{
+  flex:1;min-width:0;min-height:var(--tap-min);padding:11px 8px;
+  border-radius:var(--radius-lg);overflow-wrap:anywhere;
+}
+.dl-save-row .btn-sec{
+  display:flex;align-items:center;justify-content:center;gap:4px;
+  color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,transparent);
+}
+.dl-save-row svg{flex:none;}
 .dl-foot > .dl-del{flex:0 0 auto}
 .dl-foot > .dl-del{
   align-self:center;
@@ -5862,8 +5871,8 @@ body.modal-open .hdr-mini{pointer-events:none;}
 #modal-ov .day-nav{align-items:center;gap:6px;}
 .day-nav .wm-header-text{text-align:center;}
 .day-nav .day-arrow{flex:none;padding:0;touch-action:manipulation;}
-.day-arrow svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
-[dir="rtl"] .day-arrow svg{transform:scaleX(-1);}
+.day-arrow svg,.dl-save-row svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+[dir="rtl"] :is(.day-arrow,.dl-save-row) svg{transform:scaleX(-1);}
 .wm2-eyebrow{
   font-size:var(--fs-100);font-weight:700;letter-spacing:0.08em;text-transform:uppercase;
   color:var(--text-muted);margin-bottom:4px;

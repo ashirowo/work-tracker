@@ -7,10 +7,9 @@ const icons = {
   error: diamond,
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/>',
 };
-const duration = 4500;
 let removeCurrent;
 
-export function showSnackbar(message, { type = 'success', actionLabel, onAction } = {}) {
+export function showSnackbar(message, { type = 'success', actionLabel, onAction, duration = 4500 } = {}) {
   removeCurrent?.();
   const el = document.createElement('div');
   el.className = 'snackbar snackbar--' + type;
@@ -94,4 +93,5 @@ export function showSnackbar(message, { type = 'success', actionLabel, onAction 
     el.classList.add('snackbar--visible');
     timer = setTimeout(dismiss, duration);
   });
+  return remove;
 }

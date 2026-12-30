@@ -333,10 +333,13 @@ export function initCardTilt(){
 
 // Mobile sheets use a single transform transition for entry, release and exit.
 // Setting the open state on desktop too keeps rotation across 540px safe.
+import { registerSheet } from './mobile-back.js';
+
 export function attachSheetGestures(overlay, onDismiss){
   const panel = overlay?.querySelector('.modal');
   if(!panel || panel.dataset.sheetBound) return;
   panel.dataset.sheetBound = '1';
+  registerSheet(overlay, onDismiss);
   const mobile = window.matchMedia('(max-width: 540px)');
   const backdrop = document.createElement('div');
   backdrop.className = 'sheet-backdrop';

@@ -292,6 +292,8 @@ function bindGestures(){
     if(document.body.classList.contains('modal-open')) return;
     if(e.target.closest('.modal-overlay, .sexp-bs-overlay:not([hidden])')) return;
     sx = lastX = e.touches[0].clientX;
+    // Leave screen-edge swipes to system Back / Forward.
+    if(sx < 24 || sx > window.innerWidth - 24) return;
     sy = e.touches[0].clientY;
     lastT = e.timeStamp; vx = 0; mode = 0; live = true;
   }, { passive:true });
@@ -346,7 +348,7 @@ function bindGestures(){
     // flick, so the velocity is dropped. Same rule as the calendar ribbon.
     const v = (e.timeStamp - lastT) < 80 ? vx : 0;
     const flick = Math.abs(v) >= FLICK_V && (v < 0 ? 1 : -1) === dir;
-    const go = !!g && (Math.abs(curX) / pageW() >= COMMIT_P || flick);
+    const go = e.type !== 'touchcancel' && !!g && (Math.abs(curX) / pageW() >= COMMIT_P || flick);
 
     setActive(go ? g.tab : from);
     restPill();

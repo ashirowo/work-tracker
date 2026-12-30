@@ -9,6 +9,7 @@ import { buildRulesRows } from './calc.js';
 import { DEFAULT_PROFILE, isUsableProfile } from './profile.js';
 import { needsNightSchedule } from './profile-v2.js';
 import { showSnackbar } from './ui/snackbar.js';
+import { initMobileBack } from './ui/mobile-back.js';
 import { pad, mkds, pd, dowOf, isSun, isSat, getMonday } from './core/dates.js';
 import { splitHolidayLogs } from './domain/log-entries.js';
 import { shiftForIn, applyAnchor, recentAnchorsFixedDay } from './domain/shift-pattern.js';
@@ -543,7 +544,7 @@ function switchTab(tab){
   if(S.tab===tab) return;
   _tabSwitching=true;
   // Only a missing region gets here; the pager handles every other case itself.
-  if(!pagerSwitch(tab)){ S.tab=tab; _tabSwitching=false; render(); }
+  if(!pagerSwitch(tab)){ S.tab=tab; _tabSwitching=false; render(); syncNavigation?.(); }
 }
 
 // The page has landed (or a swipe was put back, and `tab` is the one we never
@@ -551,10 +552,12 @@ function switchTab(tab){
 // changes — nothing reads S.tab mid-flight and gets a half-finished answer.
 function commitTab(tab){
   S.tab=tab;
+  syncNavigation?.();
   setActiveTabButton(tab);
   _tabSwitching=false;
 }
 let _tabSwitching=false;
+let syncNavigation;
 
 // Measure one tab cell in the coordinates --tu-x/--tu-w are expressed in.
 // getBoundingClientRect() reports the row's BORDER box, but the indicator is
@@ -774,6 +777,15 @@ if(!CURRENT_USER && accountStorage.getItem('wt4_onboarding')==='done' && !ld('wt
 
 // Normal startup (only reached if onboarding is already done)
 render();
+syncNavigation = initMobileBack({
+  getTab: () => S.tab,
+  restoreTab: tab => {
+    if (!TAB_ORDER.includes(tab)) return;
+    S.tab = tab;
+    render();
+  },
+  promptExit: () => showSnackbar(t('backToExit'), {type:'undo', duration:2000}),
+});
 prefetchHolidays();
 startSyncTicker();
 

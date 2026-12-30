@@ -229,6 +229,7 @@ export function buildModal(ctx){
   document.querySelectorAll('#modal-ov').forEach(el=>el.remove());
   const ov=document.createElement('div');
   ov.className='modal-overlay';ov.id='modal-ov';
+  if (S.modal._returnToAllShifts) ov.dataset.returnToShifts = '1';
   document.body.classList.add('modal-open');
   // Three regions, matching the date-range sheet: a pinned header, a scrolling
   // body, and a pinned action bar. Header and actions used to live INSIDE

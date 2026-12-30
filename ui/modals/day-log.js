@@ -12,7 +12,7 @@
 
 import { animateModalClose, won, monthDay, isolateAmount, compactHours } from '../dom.js';
 import { attachSheetGestures } from '../motion.js';
-import { dowOf, pd } from '../../core/dates.js';
+import { dowOf, pd, mkds } from '../../core/dates.js';
 import { hasWorkedBy, isDayOff, canSaveDay } from '../../domain/log-entries.js';
 
 // Bound from ctx on each open:
@@ -22,6 +22,72 @@ let t, render, getLogs, saveLogs, wageFor, calcWage, isHol, isSat, isSun, holNam
 
 export function buildModal(ctx){
   ({t,render,getLogs,saveLogs,wageFor,calcWage,isHol,isSat,isSun,holName,isHolAuto,allWeekdaysLogged,shiftFor,showUndoToast,getActiveDeductionPct,getDeductionNoun,S,openAllShifts}=ctx);
+  // ── Build and mount overlay ────────────────────────────────────────────────
+  document.querySelectorAll('#modal-ov').forEach(el=>el.remove());
+  const ov=document.createElement('div');
+  ov.className='modal-overlay';ov.id='modal-ov';
+  if (S.modal._returnToAllShifts) ov.dataset.returnToShifts = '1';
+  document.body.classList.add('modal-open');
+  // Three regions, matching the date-range sheet: a pinned header, a scrolling
+  // body, and a pinned action bar. Header and actions used to live INSIDE
+  // .wm-scroll, so on a short screen Save was below the fold and the title
+  // scrolled away with the content.
+  ov.innerHTML=`<div class="modal wm-modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="day-heading">
+    <div class="wm-glow" aria-hidden="true"></div>
+    <div class="wm-header day-nav">
+      <button type="button" class="cal-nav day-arrow" id="m-prev" aria-label="${t('prevDay')}">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <div class="wm-header-text" aria-live="polite" aria-atomic="true"></div>
+      <button type="button" class="cal-nav day-arrow" id="m-next" aria-label="${t('nextDay')}">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+    </div>
+    <div class="wm-divider"></div>
+    <div class="wm-scroll"></div>
+    <div class="m-actions dl-foot"></div>
+  </div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click',e=>{if(e.target.id==='modal-ov')closeModal();});
+
+  // Keyboard: Enter saves, Escape closes (fires while focus is inside the panel)
+  ov.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){e.preventDefault();closeModal();}
+    else if(e.key==='Enter' && e.target.tagName!=='BUTTON'){
+      e.preventDefault();document.getElementById('m-save')?.click();
+    }
+  });
+
+  const scroller=ov.querySelector('.wm-scroll');
+  const panel=ov.querySelector('.wm-modal');
+  const drafts=new Map();
+  let capture=renderDay(ctx,ov,scroller);
+  attachSheetGestures(ov,closeModal);
+  panel.focus({preventScroll:true});
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let transition;
+  function move(step){
+    if(ov.classList.contains('closing')) return;
+    const date=S.modal.date;
+    const next=pd(date);
+    next.setDate(next.getDate()+step);
+    const key=mkds(next.getFullYear(),next.getMonth(),next.getDate());
+    // Keep the header and footer stationary across different day types.
+    if(!panel.style.height) panel.style.height=panel.offsetHeight+'px';
+    drafts.set(date,capture());
+    S.modal.date=key;
+    S.modal.existing=getLogs()[key]||null;
+    capture=renderDay(ctx,ov,scroller,drafts.get(key));
+    transition?.cancel();
+    if(!reduced.matches){
+      transition=scroller.animate([{opacity:.75},{opacity:1}],{duration:140,easing:'ease-out'});
+    }
+  }
+  ov.querySelector('#m-prev').addEventListener('click',()=>move(-1));
+  ov.querySelector('#m-next').addEventListener('click',()=>move(1));
+}
+
+function renderDay(ctx,ov,scroller,saved){
   const{date,existing}=S.modal;
   const isPlan=()=>date>ctx.today();
   const holDay=isHol(date),sun=isSun(date)&&!isHol(date),sat=isSat(date)&&!isHol(date);
@@ -38,6 +104,7 @@ export function buildModal(ctx){
       : undefined,
     dayOff:canMarkDayOff && isDayOff(existing),
     breakdownOpen:false,
+    ...saved?.state,
   };
 
   // Default input values
@@ -187,8 +254,8 @@ export function buildModal(ctx){
       <span>${t('rateLabel')}</span>
       <span class="wm2-eff-val" id="wm2-rate" style="color:var(--text-muted);"></span>
     </div>
-    <div class="wm2-disc" id="wm2-disc">
-      <button type="button" class="wm2-disc-btn" id="wm2-disc-btn" aria-expanded="false">
+    <div class="wm2-disc${ms.breakdownOpen?' wm2-disc--open':''}" id="wm2-disc">
+      <button type="button" class="wm2-disc-btn" id="wm2-disc-btn" aria-expanded="${ms.breakdownOpen}">
         <span class="wm2-disc-chev">▶</span>${t('mBreakdown')}
       </button>
       <div class="wm2-notes" id="wm2-notes"></div>
@@ -207,14 +274,14 @@ export function buildModal(ctx){
   }
 
   // ── Note field (optional, free text, max 120 chars) ────────────────────────
-  const existingNote = existing?.note || '';
+  const existingNote = saved?.note ?? existing?.note ?? '';
   const noteHTML=`<div class="wm2-note-field" id="m-note-field">
     <div class="wm2-note-head">
       <svg class="wm2-note-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
       <span class="wm2-note-lbl">${t('noteLabel')} <span class="wm2-note-opt">${t('otHint')}</span></span>
       <span class="wm2-note-count" id="m-note-count">${existingNote.length} / 120</span>
     </div>
-    <textarea id="m-note" class="wm2-note-input" maxlength="120" rows="2" placeholder="${t('notePlaceholder')}">${existingNote.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</textarea>
+    <textarea id="m-note" class="wm2-note-input" maxlength="120" rows="2" placeholder="${t('notePlaceholder')}"></textarea>
   </div>`;
 
   const _segPos={day:0,night:1,double:2};
@@ -225,32 +292,9 @@ export function buildModal(ctx){
     <button id="m-shift-double" class="shift-tog${ms.shift==='double'?' shift-tog-on-double':''}" role="radio" aria-checked="${ms.shift==='double'}"><i class="fa-solid fa-rotate"></i> ${t('doubleShift')}</button>
   </div>`;
 
-  // ── Build and mount overlay ────────────────────────────────────────────────
-  document.querySelectorAll('#modal-ov').forEach(el=>el.remove());
-  const ov=document.createElement('div');
-  ov.className='modal-overlay';ov.id='modal-ov';
-  if (S.modal._returnToAllShifts) ov.dataset.returnToShifts = '1';
-  document.body.classList.add('modal-open');
-  // Three regions, matching the date-range sheet: a pinned header, a scrolling
-  // body, and a pinned action bar. Header and actions used to live INSIDE
-  // .wm-scroll, so on a short screen Save was below the fold and the title
-  // scrolled away with the content.
-  ov.innerHTML=`<div class="modal wm-modal">
-    <div class="wm-glow" aria-hidden="true"></div>
-    <div class="wm-header">
-      <div class="wm-header-badge">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2.5"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg>
-      </div>
-      <div class="wm-header-text">
-        <div class="wm2-eyebrow"><span id="m-plan-label">${t('planShift')} · </span>${dn[dw]}${S.lang==='ar'?'':' · '+dObj.getFullYear()}</div>
-        <h3 class="wm2-title">${monthDay(mn[dObj.getMonth()], dObj.getDate())}${S.lang==='ar'?' '+dObj.getFullYear():''}</h3>
-      </div>
-      <button class="asm-close-btn wm-close" id="m-cancel-x" aria-label="${t('cancel')}">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
-    </div>
-    <div class="wm-divider"></div>
-    <div class="wm-scroll">
+  ov.querySelector('.wm-header-text').innerHTML=`<div class="wm2-eyebrow"><span id="m-plan-label">${t('planShift')} · </span>${dn[dw]}${S.lang==='ar'?'':' · '+dObj.getFullYear()}</div>
+        <h3 class="wm2-title" id="day-heading">${monthDay(mn[dObj.getMonth()], dObj.getDate())}${S.lang==='ar'?' '+dObj.getFullYear():''}</h3>`;
+  scroller.innerHTML=`
     <div class="wm2-badges">${badges}</div>
     <div class="info-box" id="m-plan-hint">${t('planHint')}</div>
     ${dayInfo}
@@ -266,17 +310,19 @@ export function buildModal(ctx){
       </div>
     </div>
     ${previewHTMLShell}
-    ${noteHTML}
-    </div>
-    <div class="m-actions dl-foot">
+    ${noteHTML}`;
+  scroller.scrollTop=0;
+  ov.querySelector('.dl-foot').innerHTML=`
       <button class="btn-pri" id="m-save">${t('save')}</button>
       ${existing?`<button class="btn-del dl-del" id="m-del">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         <span>${t('del')}</span>
-      </button>`:''}
-    </div>
-  </div>`;
-  document.body.appendChild(ov);
+      </button>`:''}`;
+  document.getElementById('m-note').value=existingNote;
+  if(saved){
+    document.getElementById('m-reg').value=saved.reg;
+    document.getElementById('m-ot').value=saved.ot;
+  }
   S.modal.refreshPreview=refreshPreview;
   const dayOffButton=document.getElementById('m-day-off');
   const workFields=document.getElementById('m-work-fields');
@@ -290,23 +336,6 @@ export function buildModal(ctx){
   refreshPreview();
 
   // ── Wire events — all update modal DOM only, never call render() ───────────
-
-  ov.addEventListener('click',e=>{if(e.target.id==='modal-ov')closeModal();});
-  // Mobile: drag the sheet down to dismiss (no-op above 540px).
-  attachSheetGestures(ov, closeModal);
-  // The footer no longer carries a Cancel button (see .dl-foot in the
-  // stylesheet for why) — optional, so the header X remains the only wiring
-  // this modal needs. Backdrop tap, drag-down and Escape are wired separately.
-  document.getElementById('m-cancel')?.addEventListener('click',()=>closeModal());
-  document.getElementById('m-cancel-x')?.addEventListener('click',()=>closeModal());
-
-  // Keyboard: Enter saves, Escape closes (fires while focus is inside the panel)
-  ov.addEventListener('keydown',e=>{
-    if(e.key==='Escape'){e.preventDefault();closeModal();}
-    else if(e.key==='Enter' && e.target.tagName!=='BUTTON'){
-      e.preventDefault();document.getElementById('m-save')?.click();
-    }
-  });
 
   const delBtn=document.getElementById('m-del');
   if(delBtn) delBtn.addEventListener('click',()=>{
@@ -421,6 +450,9 @@ export function buildModal(ctx){
     logs[date]={...log,gross:c.gross,net:c.net,eff:c.eff};
     saveLogs(logs);closeModal(true);
   });
+
+  // Preserve blanks and hours hidden by day off or double shift.
+  return ()=>({state:ms,reg:regIn.value,ot:otIn.value,note:noteIn.value});
 }
 
 function closeModal(changed){

@@ -5858,6 +5858,12 @@ body.modal-open .hdr-mini{pointer-events:none;}
    Reuses the app's glass vocabulary: existing .modal shell, .info-box, .mbadge,
    .s3-toggle, .btn-* stay untouched. Everything below is additive (wm2-). */
 /* Header: eyebrow → formatted date → badges */
+#modal-ov .wm-modal:focus{outline:none;}
+#modal-ov .day-nav{align-items:center;gap:6px;}
+.day-nav .wm-header-text{text-align:center;}
+.day-nav .day-arrow{flex:none;padding:0;touch-action:manipulation;}
+.day-arrow svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+[dir="rtl"] .day-arrow svg{transform:scaleX(-1);}
 .wm2-eyebrow{
   font-size:var(--fs-100);font-weight:700;letter-spacing:0.08em;text-transform:uppercase;
   color:var(--text-muted);margin-bottom:4px;

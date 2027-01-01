@@ -11,6 +11,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { animateModalClose, won, monthDay, isolateAmount, compactHours } from '../dom.js';
+import { openApplyDays } from './apply-days.js';
 import { attachSheetGestures } from '../motion.js';
 import { dowOf, pd, mkds } from '../../core/dates.js';
 import { hasWorkedBy, isDayOff, canSaveDay } from '../../domain/log-entries.js';
@@ -50,11 +51,16 @@ export function buildModal(ctx){
     <div class="m-actions dl-foot"></div>
   </div>`;
   document.body.appendChild(ov);
-  ov.addEventListener('click',e=>{if(e.target.id==='modal-ov')closeModal();});
+  function dismiss(){
+    const back=ov.querySelector('#apply-back');
+    if(back) back.click();
+    else closeModal();
+  }
+  ov.addEventListener('click',e=>{if(e.target===ov)dismiss();});
 
   // Keyboard: Enter saves, Escape closes (fires while focus is inside the panel)
   ov.addEventListener('keydown',e=>{
-    if(e.key==='Escape'){e.preventDefault();closeModal();}
+    if(e.key==='Escape'){e.preventDefault();dismiss();}
     else if(e.key==='Enter' && e.target.tagName!=='BUTTON'){
       e.preventDefault();document.getElementById('m-save')?.click();
     }
@@ -63,8 +69,8 @@ export function buildModal(ctx){
   const scroller=ov.querySelector('.wm-scroll');
   const panel=ov.querySelector('.wm-modal');
   const drafts=new Map();
-  let capture=renderDay(ctx,ov,scroller,null,afterSave);
-  attachSheetGestures(ov,closeModal);
+  let capture=renderDay(ctx,ov,scroller,null,afterSave,pickDays);
+  attachSheetGestures(ov,dismiss);
   panel.focus({preventScroll:true});
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const heading=ov.querySelector('.day-current');
@@ -85,7 +91,7 @@ export function buildModal(ctx){
     const outgoing=reduced.matches ? null : heading.cloneNode(true);
     S.modal.date=key;
     S.modal.existing=getLogs()[key]||null;
-    capture=renderDay(ctx,ov,scroller,drafts.get(key),afterSave);
+    capture=renderDay(ctx,ov,scroller,drafts.get(key),afterSave,pickDays);
     drafts.delete(key);
     if(outgoing){
       outgoing.className='day-outgoing';
@@ -110,10 +116,19 @@ export function buildModal(ctx){
     drafts.set(S.modal.date,capture());
     showDay(adjacent(step));
   }
-  function afterSave(advance){
+  function pickDays(log,shift){
+    for(const animation of transitions) animation.cancel();
+    ov.querySelector('.day-outgoing')?.remove();
+    const pending=new Set([...drafts].filter(([,d])=>d.changed).map(([key])=>key));
+    openApplyDays(ctx,ov,log,shift,pending,dates=>{
+      for(const key of dates) drafts.delete(key);
+      afterSave();
+    });
+  }
+  function afterSave(){
     S.modal.logsChanged=true;
-    // Regular Save returns to unfinished edits before ending the session.
-    const pending=advance ? adjacent(1) : [...drafts].find(([,d])=>d.changed)?.[0];
+    // Both save paths return to unfinished edits before ending the session.
+    const pending=[...drafts].find(([,d])=>d.changed)?.[0];
     if(!pending) return closeModal();
     showDay(pending);
     panel.focus({preventScroll:true});
@@ -122,7 +137,7 @@ export function buildModal(ctx){
   ov.querySelector('#m-next').addEventListener('click',()=>move(1));
 }
 
-function renderDay(ctx,ov,scroller,saved,afterSave){
+function renderDay(ctx,ov,scroller,saved,afterSave,pickDays){
   const{date,existing}=S.modal;
   const isPlan=()=>date>ctx.today();
   const holDay=isHol(date),sun=isSun(date)&&!isHol(date),sat=isSat(date)&&!isHol(date);
@@ -205,7 +220,7 @@ function renderDay(ctx,ov,scroller,saved,afterSave){
     const {regHrs:r,otHrs:o}=log;
     const disabled=!savedCredit && !canSaveDay(log);
     document.getElementById('m-save').disabled=disabled;
-    document.getElementById('m-save-next').disabled=disabled;
+    document.getElementById('m-apply-days').disabled=!canSaveDay(log);
     const credit = creditForHours(r,o);
     const c = calcWage(date,r,o,wage,log.shiftOverride || weekShift,credit,log.sundayCreditOverride);
     const info = document.getElementById('m-hol-info');
@@ -365,9 +380,9 @@ function renderDay(ctx,ov,scroller,saved,afterSave){
   ov.querySelector('.dl-foot').innerHTML=`
       <div class="dl-save-row">
         <button type="button" class="btn-pri" id="m-save">${t('save')}</button>
-        <button type="button" class="btn-sec" id="m-save-next">
-          <span>${t('saveNext')}</span>
-          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        <button type="button" class="btn-sec" id="m-apply-days">
+          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15h.1m3.9 0h.1m3.9 0h.1"/></svg>
+          <span>${t('applyDays')}</span>
         </button>
       </div>
       ${existing?`<button class="btn-del dl-del" id="m-del">
@@ -496,7 +511,7 @@ function renderDay(ctx,ov,scroller,saved,afterSave){
     discBtn.setAttribute('aria-expanded',String(ms.breakdownOpen));
   });
 
-  function save(advance){
+  function save(){
     if(ov.classList.contains('closing')) return;
     const log=draft();
     if(!canSaveDay(log)){
@@ -504,17 +519,17 @@ function renderDay(ctx,ov,scroller,saved,afterSave){
       const logs=getLogs();
       delete logs[date];
       saveLogs(logs);
-      return afterSave(advance);
+      return afterSave();
     }
     const {regHrs:r,otHrs:o}=log;
     const c=calcWage(date,r,o,wageFor(date),log.shiftOverride || weekShift,creditForHours(r,o),log.sundayCreditOverride);
     const logs=getLogs();
     logs[date]={...log,gross:c.gross,net:c.net,eff:c.eff};
     saveLogs(logs);
-    afterSave(advance);
+    afterSave();
   }
-  document.getElementById('m-save').addEventListener('click',()=>save(false));
-  document.getElementById('m-save-next').addEventListener('click',()=>save(true));
+  document.getElementById('m-save').addEventListener('click',save);
+  document.getElementById('m-apply-days').addEventListener('click',()=>pickDays(draft(),ms.shift));
 
   // Preserve blanks and hours hidden by day off or double shift.
   const values=()=>[ms.shift,ms.holCredit,ms.dayOff,ms.sundayCredit,regIn.value,otIn.value,noteIn.value];

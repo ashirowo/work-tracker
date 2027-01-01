@@ -29,7 +29,7 @@
 //  The old cache is deleted in the `activate` handler so stale files are purged.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const CACHE_VERSION   = 'wt4-v258';
+const CACHE_VERSION   = 'wt4-v270';
 const SHELL_CACHE     = `${CACHE_VERSION}-shell`;
 const FONT_CACHE      = `${CACHE_VERSION}-fonts`;
 const CDN_CACHE       = `${CACHE_VERSION}-cdn`;
@@ -50,6 +50,7 @@ const SHELL_ASSETS = [
   './core/firebase-auth.js',
   './core/sync-data.js',
   './domain/log-entries.js',
+  './domain/apply-days.js',
   './domain/shift-pattern.js',
   './domain/wage-history.js',
   './domain/deductions.js',
@@ -71,6 +72,7 @@ const SHELL_ASSETS = [
   './ui/modals/reset.js',
   './ui/modals/all-shifts.js',
   './ui/modals/day-log.js',
+  './ui/modals/apply-days.js',
   './ui/modals/workplace-share.js',
   './onboarding/onboarding.js',
   './ui/motion.js',

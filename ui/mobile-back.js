@@ -30,6 +30,8 @@ function layers() {
     // Editing a row temporarily replaces the shifts list.
     if (sheet.dataset.returnToShifts) stack.push(() => {});
     stack.push(() => dismiss());
+    if (sheet.classList.contains('applying-days')) button('#apply-back');
+    if (sheet.classList.contains('confirming-days')) button('#apply-back');
   }
   for (const menu of document.querySelectorAll('.asm-sort-menu--open')) {
     stack.push(() => {

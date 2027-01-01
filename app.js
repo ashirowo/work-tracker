@@ -330,7 +330,8 @@ function autoEff(ds, logsArg){ return autoEffIn(APP_ENV, ds, logsArg); }
 // reassigned, so it arrives as the currentUser() accessor.
 function modalCtx(){
   return { S, t, render, today, getWages, saveWages, getWage, showSuccess,
-           getLogs, saveLogs, shiftFor, liveGross, applyTax, wageFor, calcWage,
+           getLogs, saveLogs, readLogs, earningsForRender, ensureHolidays,
+           shiftFor, liveGross, applyTax, wageFor, calcWage,
            isHol, isSat, isSun, holName, isHolAuto, allWeekdaysLogged,
            showUndoToast, getActiveDeductionPct, getDeductionNoun,
            currentUser: () => CURRENT_USER,

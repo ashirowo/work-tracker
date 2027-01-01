@@ -17,11 +17,11 @@ import { hasWorkedBy, isDayOff, canSaveDay } from '../../domain/log-entries.js';
 
 // Bound from ctx on each open:
 let t, render, getLogs, saveLogs, wageFor, calcWage, isHol, isSat, isSun, holName,
-    isHolAuto, allWeekdaysLogged, shiftFor, showUndoToast, getActiveDeductionPct,
+    isHolAuto, shiftFor, showUndoToast, getActiveDeductionPct,
     getDeductionNoun, S, openAllShifts;
 
 export function buildModal(ctx){
-  ({t,render,getLogs,saveLogs,wageFor,calcWage,isHol,isSat,isSun,holName,isHolAuto,allWeekdaysLogged,shiftFor,showUndoToast,getActiveDeductionPct,getDeductionNoun,S,openAllShifts}=ctx);
+  ({t,render,getLogs,saveLogs,wageFor,calcWage,isHol,isSat,isSun,holName,isHolAuto,shiftFor,showUndoToast,getActiveDeductionPct,getDeductionNoun,S,openAllShifts}=ctx);
   // ── Build and mount overlay ────────────────────────────────────────────────
   document.querySelectorAll('#modal-ov').forEach(el=>el.remove());
   const ov=document.createElement('div');
@@ -128,6 +128,10 @@ function renderDay(ctx,ov,scroller,saved,afterSave){
   const holDay=isHol(date),sun=isSun(date)&&!isHol(date),sat=isSat(date)&&!isHol(date);
   const canMarkDayOff=!sun && !holDay;
   const weekShift=shiftFor(date);
+  // Probe without an override so future Sundays use planned weekdays too.
+  const autoSunQual=sun && calcWage(date,0,0,wageFor(date),weekShift).eff>0;
+  const savedCredit=sun && existing?.sundayCreditOverride===true;
+  const canCreditSunday=sun && (!autoSunQual || savedCredit || saved?.state.sundayCredit);
   const dn=t('dn'),mn=t('mn'),dw=dowOf(date);
   const dObj=pd(date);
 
@@ -138,6 +142,7 @@ function renderDay(ctx,ov,scroller,saved,afterSave){
       ? (existing?.holCreditOverride ?? isHolAuto())
       : undefined,
     dayOff:canMarkDayOff && isDayOff(existing),
+    sundayCredit:savedCredit,
     breakdownOpen:false,
     ...saved?.state,
   };
@@ -166,7 +171,8 @@ function renderDay(ctx,ov,scroller,saved,afterSave){
     const otHrs=ms.dayOff ? 0 : getOT();
     const note=document.getElementById('m-note').value.trim();
     const log={regHrs,otHrs,hrs:regHrs+otHrs};
-    if(ms.dayOff) log.dayOff=true;
+    if(ms.sundayCredit) log.sundayCreditOverride=true;
+    else if(ms.dayOff) log.dayOff=true;
     if(note) log.note=note;
     if(shift!==weekShift && (regHrs || otHrs || shift==='double')) log.shiftOverride=shift;
     if(holDay && ms.holCredit!==isHolAuto()){
@@ -187,22 +193,29 @@ function renderDay(ctx,ov,scroller,saved,afterSave){
   function refreshPreview(){
     const planning=isPlan();
     document.getElementById('m-plan-label').hidden=!planning;
-    document.getElementById('m-plan-hint').hidden=!planning;
+    const planHint=document.getElementById('m-plan-hint');
+    planHint.hidden=!planning;
+    if(planning) planHint.textContent=ms.sundayCredit
+      ? t('sunManual')+' '+t('planHint') : t('planHint');
     document.getElementById('m-note').placeholder=t(planning?'planNote':'notePlaceholder');
     document.getElementById('m-save').textContent=t(planning?'savePlan':'save');
     const wage=wageFor(date);
     document.getElementById('wm2-rate').textContent=won(wage);
     const log=draft();
     const {regHrs:r,otHrs:o}=log;
-    const disabled=!canSaveDay(log);
+    const disabled=!savedCredit && !canSaveDay(log);
     document.getElementById('m-save').disabled=disabled;
     document.getElementById('m-save-next').disabled=disabled;
     const credit = creditForHours(r,o);
-    const c = calcWage(date,r,o,wage,log.shiftOverride || weekShift,credit);
+    const c = calcWage(date,r,o,wage,log.shiftOverride || weekShift,credit,log.sundayCreditOverride);
     const info = document.getElementById('m-hol-info');
     if(info) info.hidden = planning || (needsFirstShift && !credit);
     const sundayInfo=document.getElementById('m-sun-info');
-    if(sundayInfo) sundayInfo.hidden=planning;
+    if(sundayInfo){
+      sundayInfo.hidden=planning;
+      sundayInfo.textContent=ms.sundayCredit ? t('sunManual')
+        : t(autoSunQual?'sunAuto':'sunNotYet')+' '+t('sunWorkedInfo');
+    }
     const tax=c.gross-c.net;
     const netEl=document.getElementById('wm2-net');
     if(netEl){
@@ -302,8 +315,7 @@ function renderDay(ctx,ov,scroller,saved,afterSave){
   // ── Body per day type ──────────────────────────────────────────────────────
   let dayInfo='';
   if(sun){
-    const autoSunQual=allWeekdaysLogged(date);
-    dayInfo=`<div class="info-box" id="m-sun-info">${autoSunQual?t('sunAuto'):t('sunNotYet')} ${t('sunWorkedInfo')}</div>`;
+    dayInfo=`<div class="info-box" id="m-sun-info"></div>`;
   }else if(holDay){
     const holInfoKey=(ms.holCredit && dw!==6)?'holInfo':'holInfoNoAuto';
     dayInfo=`<div class="info-box" id="m-hol-info">${t(holInfoKey)}</div>
@@ -331,14 +343,15 @@ function renderDay(ctx,ov,scroller,saved,afterSave){
 
   ov.querySelector('.day-current').innerHTML=`<div class="wm2-eyebrow"><span id="m-plan-label">${t('planShift')} · </span>${dn[dw]}${S.lang==='ar'?'':' · '+dObj.getFullYear()}</div>
         <h3 class="wm2-title" id="day-heading">${monthDay(mn[dObj.getMonth()], dObj.getDate())}${S.lang==='ar'?' '+dObj.getFullYear():''}</h3>`;
+  const switchKey=sun?'sundayCredit':'dayOff';
   scroller.innerHTML=`
     <div class="wm2-badges">${badges}</div>
     <div class="info-box" id="m-plan-hint">${t('planHint')}</div>
     ${dayInfo}
-    ${canMarkDayOff?`<button type="button" id="m-day-off" class="wm2-credit-row wm2-day-off" role="switch"
-      aria-checked="${ms.dayOff}" aria-controls="m-work-fields">
-      <span class="wm2-credit-lbl">${t('markDayOff')}</span>
-      <span class="s3-toggle${ms.dayOff?' s3-toggle--on':''}" aria-hidden="true"><span class="s3-toggle-knob"></span></span>
+    ${canMarkDayOff || canCreditSunday?`<button type="button" id="${sun?'m-sun-credit':'m-day-off'}" class="wm2-credit-row wm2-day-off" role="switch"
+      aria-checked="${ms[switchKey]}" aria-controls="${sun?'m-sun-info m-plan-hint':'m-work-fields'}">
+      <span class="wm2-credit-lbl">${t(sun?'sunCreditToggle':'markDayOff')}</span>
+      <span class="s3-toggle${ms[switchKey]?' s3-toggle--on':''}" aria-hidden="true"><span class="s3-toggle-knob"></span></span>
     </button>`:''}
     <div class="wm2-work-fields" id="m-work-fields"${ms.dayOff?' inert':''}>
       <div class="wm2-work-inner">
@@ -367,12 +380,12 @@ function renderDay(ctx,ov,scroller,saved,afterSave){
     document.getElementById('m-ot').value=saved.ot;
   }
   S.modal.refreshPreview=refreshPreview;
-  const dayOffButton=document.getElementById('m-day-off');
+  const restButton=document.getElementById(sun?'m-sun-credit':'m-day-off');
   const workFields=document.getElementById('m-work-fields');
-  dayOffButton?.addEventListener('click',()=>{
-    ms.dayOff=!ms.dayOff;
-    dayOffButton.setAttribute('aria-checked',String(ms.dayOff));
-    dayOffButton.querySelector('.s3-toggle').classList.toggle('s3-toggle--on',ms.dayOff);
+  restButton?.addEventListener('click',()=>{
+    ms[switchKey]=!ms[switchKey];
+    restButton.setAttribute('aria-checked',String(ms[switchKey]));
+    restButton.querySelector('.s3-toggle').classList.toggle('s3-toggle--on',ms[switchKey]);
     workFields.inert=ms.dayOff;
     refreshPreview();
   });
@@ -486,9 +499,15 @@ function renderDay(ctx,ov,scroller,saved,afterSave){
   function save(advance){
     if(ov.classList.contains('closing')) return;
     const log=draft();
-    if(!canSaveDay(log)) return;
+    if(!canSaveDay(log)){
+      if(!savedCredit) return;
+      const logs=getLogs();
+      delete logs[date];
+      saveLogs(logs);
+      return afterSave(advance);
+    }
     const {regHrs:r,otHrs:o}=log;
-    const c=calcWage(date,r,o,wageFor(date),log.shiftOverride || weekShift,creditForHours(r,o));
+    const c=calcWage(date,r,o,wageFor(date),log.shiftOverride || weekShift,creditForHours(r,o),log.sundayCreditOverride);
     const logs=getLogs();
     logs[date]={...log,gross:c.gross,net:c.net,eff:c.eff};
     saveLogs(logs);
@@ -498,7 +517,7 @@ function renderDay(ctx,ov,scroller,saved,afterSave){
   document.getElementById('m-save-next').addEventListener('click',()=>save(true));
 
   // Preserve blanks and hours hidden by day off or double shift.
-  const values=()=>[ms.shift,ms.holCredit,ms.dayOff,regIn.value,otIn.value,noteIn.value];
+  const values=()=>[ms.shift,ms.holCredit,ms.dayOff,ms.sundayCredit,regIn.value,otIn.value,noteIn.value];
   const initial=saved?.initial ?? values();
   return ()=>({
     state:ms,reg:regIn.value,ot:otIn.value,note:noteIn.value,

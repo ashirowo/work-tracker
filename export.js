@@ -128,7 +128,7 @@ export function monthsWithData() {
   const today = todayStr();
   const set = new Set();
 
-  const logDates = Object.keys(logs).filter(ds=>isWorked(logs[ds]) || logs[ds].holCreditOverride).sort();
+  const logDates = Object.keys(logs).filter(ds=>isWorked(logs[ds]) || logs[ds].holCreditOverride || logs[ds].sundayCreditOverride).sort();
   const earliestLogDate = logDates[0] || null;
 
   logDates.forEach(ds => {
@@ -215,9 +215,8 @@ export function buildRows(fromYM, toYM, lang = getLang()) {
         // Saturday holidays are excluded — they follow the 50% Saturday pay
         // rule. Credit math = the app's own display rule (domain/earnings.js).
         gross = liveGrossIn(env, ds, logs); net = applyTax(gross); eff = autoEffIn(env, ds, logs); autoCredit = true;
-      } else if (sun && startedBy(ds)) {
-        // Perfect-attendance Sunday credit — same shared rule; returns 0 when
-        // the Mon–Fri week is incomplete (row is then skipped below, as before).
+      } else if (sun && (log?.sundayCreditOverride || startedBy(ds))) {
+        // A manual credit can predate the first worked shift.
         gross = liveGrossIn(env, ds, logs);
         if (gross > 0) { net = applyTax(gross); eff = autoEffIn(env, ds, logs); autoCredit = true; }
       }
@@ -237,6 +236,7 @@ export function buildRows(fromYM, toYM, lang = getLang()) {
       else if (sat)   type = tFor(lang, 'exportLegendSaturday') + shiftSuffix;
       else            type = tFor(lang, 'exportTypeWeekday') + shiftSuffix;
 
+      const manualCredit = sun && autoCredit && log?.sundayCreditOverride === true;
       rows.push({
         date: ds,
         dayOfWeek: tFor(lang, 'dh')[dowOf(ds)],
@@ -245,7 +245,8 @@ export function buildRows(fromYM, toYM, lang = getLang()) {
         shiftKey: shift,
         scheduledShift: shift === 'double' ? shiftFor(ds) : shift,
         holiday: isHol ? translateHolidayName(holidays[ds] || '', lang) : '',
-        autoCredit,
+        autoCredit: autoCredit && !manualCredit,
+        manualCredit,
         regHrs,
         otHrs,
         effHrs: eff,
@@ -327,7 +328,7 @@ export function exportCSV(fromYM, toYM, opts = {}) {
 
   const headers = [
     t('exportColDate'), t('exportColDay'), t('exportColType'), t('exportColShift'),
-    t('exportLegendHoliday'), 'Auto',
+    t('exportLegendHoliday'), rows.some(r=>r.manualCredit) ? 'Credit' : 'Auto',
     t('exportColRegH'),
     ...(includeOTCol ? [t('exportColOTH')] : []),
     t('exportColEffH'),
@@ -350,7 +351,7 @@ export function exportCSV(fromYM, toYM, opts = {}) {
     headers.map(escape).join(','),
     ...rows.map(r => [
       r.date, r.dayOfWeek, r.type, r.shift, r.holiday,
-      r.autoCredit ? 'AUTO' : '',
+      r.manualCredit ? 'MANUAL' : r.autoCredit ? 'AUTO' : '',
       r.regHrs,
       ...(includeOTCol ? [r.otHrs] : []),
       r.effHrs,
@@ -725,7 +726,11 @@ function buildContHeaderHTML(lang, periodLabel, pageNum, totalPages) {
     </div>`;
 }
 
-function buildKpiHTML(lang, daysWorked, autoDays, totEff, totGross, totNet, totTax, taxPct, includeEarnings = true) {
+function manualTag(lang,count){
+  return count ? ' · '+count+' '+tFor(lang,'exportManualBadge') : '';
+}
+
+function buildKpiHTML(lang, daysWorked, autoDays, manualDays, totEff, totGross, totNet, totTax, taxPct, includeEarnings = true) {
   const icoDays  = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
   // Eff. Hours icon uses a purple→blue GRADIENT stroke (rendered reliably via
   // an in-SVG linearGradient, unlike gradient text which html2canvas breaks).
@@ -737,8 +742,8 @@ function buildKpiHTML(lang, daysWorked, autoDays, totEff, totGross, totNet, totT
       <div class="kpi">
         <div class="kpi-icon kpi-icon--blue">${icoDays}</div>
         <div class="kpi-lbl">${tFor(lang, 'exportKpiDays')}</div>
-        <div class="kpi-val blue">${daysWorked + autoDays}</div>
-        <div class="kpi-sub">${tFor(lang, 'exportKpiDaysSub', daysWorked, autoDays)}</div>
+        <div class="kpi-val blue">${daysWorked + autoDays + manualDays}</div>
+        <div class="kpi-sub">${tFor(lang, 'exportKpiDaysSub', daysWorked, autoDays)}${manualTag(lang,manualDays)}</div>
       </div>
       <div class="kpi kpi--hrs">
         <div class="kpi-icon kpi-icon--grad">${icoHrs}</div>
@@ -818,14 +823,15 @@ function buildMonthGridHTML(lang, byMonth, includeEarnings = true) {
   const cards = Object.entries(byMonth).map(([ym, mrows]) => {
     const mGross = mrows.reduce((s, r) => s + r.gross, 0);
     const mNet   = mrows.reduce((s, r) => s + r.net, 0);
-    const mDays  = mrows.filter(r => !r.autoCredit || r.regHrs > 0 || r.otHrs > 0).length;
+    const mDays  = mrows.filter(r => (!r.autoCredit && !r.manualCredit) || r.regHrs > 0 || r.otHrs > 0).length;
+    const mManual = mrows.filter(r=>r.manualCredit).length;
     const mAuto  = mrows.filter(r => r.autoCredit && r.regHrs === 0 && r.otHrs === 0).length;
     const mEff   = mrows.reduce((s, r) => s + r.effHrs, 0);
     return `
       <div class="month-summary">
         <div class="month-name">${fmtYM(ym, lang)}</div>
         <div class="month-stats">
-          <div class="ms"><span class="ms-lbl">${tFor(lang, 'exportDaysWorked')}</span><span class="ms-val">${mDays}${mAuto ? ` <span class="auto-tag">${tFor(lang, 'exportAutoTag', mAuto)}</span>` : ''}</span></div>
+          <div class="ms"><span class="ms-lbl">${tFor(lang, 'exportDaysWorked')}</span><span class="ms-val">${mDays}${mAuto ? ` <span class="auto-tag">${tFor(lang, 'exportAutoTag', mAuto)}</span>` : ''}${manualTag(lang,mManual)}</span></div>
           <div class="ms"><span class="ms-lbl">${tFor(lang, 'exportEffHours')}</span><span class="ms-val">${pdfHours(lang, mEff, 1)}</span></div>
           ${includeEarnings ? `
           <div class="ms"><span class="ms-lbl">${tFor(lang, 'exportGross')}</span><span class="ms-val">${fmtKRW(mGross)}</span></div>
@@ -870,13 +876,13 @@ function buildRowHTML(lang, r, idx, includeEarnings = true) {
   const holBadge  = r.holiday ? `<span class="hol-badge">${r.holiday}</span>` : '';
   // AUTO badge takes the colour of its day type: red on holidays, purple on Sundays.
   const autoClass = r.holiday ? 'auto-badge--hol' : (isSundayRow ? 'auto-badge--sun' : '');
-  const autoBadge = r.autoCredit ? `<span class="auto-badge ${autoClass}">${tFor(lang, 'exportAutoBadge')}</span>` : '';
+  const autoBadge = r.autoCredit || r.manualCredit ? `<span class="auto-badge ${autoClass}">${tFor(lang, r.manualCredit?'exportManualBadge':'exportAutoBadge')}</span>` : '';
   return `
     <tr class="${rowClass}${idx % 2 === 0 ? ' even' : ''}">
       <td class="td-date"><bdi dir="ltr">${r.date}</bdi></td>
       <td class="td-day">${r.dayOfWeek}${doubleBadge}${holBadge}${autoBadge}</td>
       <td class="td-type">${type}</td>
-      <td class="td-num">${r.regHrs > 0 ? r.regHrs : (r.autoCredit ? '8*' : '–')}</td>
+      <td class="td-num">${r.regHrs > 0 ? r.regHrs : (r.manualCredit ? '8' : r.autoCredit ? '8*' : '–')}</td>
       <td class="td-num">${r.otHrs > 0 ? r.otHrs : '–'}</td>
       <td class="td-num eff">${r.effHrs.toFixed(2)}</td>
       <td class="td-num">${fmtKRW(r.hourlyRate)}</td>
@@ -930,7 +936,8 @@ export async function exportPDF(fromYM, toYM, lang = getLang(), opts = {}) {
   const totTax     = rows.reduce((s, r) => s + r.taxAmt, 0);
   const totNet     = rows.reduce((s, r) => s + r.net, 0);
   const totEff     = rows.reduce((s, r) => s + r.effHrs, 0);
-  const daysWorked = rows.filter(r => !r.autoCredit || r.regHrs > 0 || r.otHrs > 0).length;
+  const daysWorked = rows.filter(r => (!r.autoCredit && !r.manualCredit) || r.regHrs > 0 || r.otHrs > 0).length;
+  const manualDays = rows.filter(r=>r.manualCredit).length;
   const autoDays   = rows.filter(r => r.autoCredit && r.regHrs === 0 && r.otHrs === 0).length;
 
   const byMonth = {};
@@ -944,7 +951,7 @@ export async function exportPDF(fromYM, toYM, lang = getLang(), opts = {}) {
   const includeMonthly  = opts.includeMonthly !== false;
 
   const headerHTML = buildHeaderHTML(lang, periodLabel, generatedDate)
-    + buildKpiHTML(lang, daysWorked, autoDays, totEff, totGross, totNet, totTax, taxPct, includeEarnings)
+    + buildKpiHTML(lang, daysWorked, autoDays, manualDays, totEff, totGross, totNet, totTax, taxPct, includeEarnings)
     + (includeMonthly ? buildMonthGridHTML(lang, byMonth, includeEarnings) : '')
     + buildLegendHTML(lang);
   const footerHTML = buildFooterHTML(lang, periodLabel, taxPct, generatedDate);

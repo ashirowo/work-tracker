@@ -137,7 +137,7 @@ function dayCellHTML(s, todayStr, logs, focusKey){
     ? (plannedPayIn(env,s,logs)?.eff ?? 0) : 0;
   const planned=future && (workedLog || plannedCredit>0);
   const effHrs=!future && (dw!==0 || hol) ? autoEff(s,logs) : 0;
-  const autoSun=dw===0&&!hol&&!workedLog&&(future ? plannedCredit>0 : allWeekdaysLogged(s,logs));
+  const autoSun=dw===0&&!hol&&!workedLog&&(future ? plannedCredit>0 : _le?.sundayCreditOverride || allWeekdaysLogged(s,logs));
   const autoHol=hol&&!workedLog&&(effHrs>0 || plannedCredit>0);
   const dayShift=logs[s]?.shiftOverride||shiftFor(s);
   const isNight=dayShift==='night';

@@ -249,8 +249,8 @@ const APP_ENV = {
   tr: () => TR[S.lang],
   todayStr: () => today(),
 };
-function calcWage(dateStr,regHrs,otHrs,wage,shiftOverride,holCreditOverride){
-  return calcWageIn(APP_ENV, dateStr, regHrs, otHrs, wage, shiftOverride, holCreditOverride);
+function calcWage(dateStr,regHrs,otHrs,wage,shiftOverride,holCreditOverride,sundayCreditOverride){
+  return calcWageIn(APP_ENV, dateStr, regHrs, otHrs, wage, shiftOverride, holCreditOverride, undefined, sundayCreditOverride);
 }
 
 // ── State ─────────────────────────────────────────────────────────────────────

@@ -90,7 +90,7 @@ export function buildOverview(ctx){
   const env=earningsForRender();
   const logs=env.getLogs(),todayStr=env.todayStr();
   // A plan for a later month alone cannot populate this month's forecast.
-  if(!Object.entries(logs).some(([ds,log])=>ds.slice(0,7)<=todayStr.slice(0,7) && (isWorked(log) || log.holCreditOverride))) return buildOverviewEmpty();
+  if(!Object.entries(logs).some(([ds,log])=>ds.slice(0,7)<=todayStr.slice(0,7) && (isWorked(log) || log.holCreditOverride || log.sundayCreditOverride))) return buildOverviewEmpty();
 
   // ── Aggregation + projection math — domain/projections.js (Phase 8c) ──────
   // The per-month aggregation, six-bucket projection, best-month/top-day and

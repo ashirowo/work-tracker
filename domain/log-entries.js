@@ -2,7 +2,7 @@
 // domain/log-entries.js — the stored log-entry shape (Phase 2).
 //
 // A wt4_logs entry is { regHrs, otHrs, hrs, gross, net, eff, shiftOverride?,
-// holCreditOverride?, holCreditSource?, dayOff?, note? }. LEGACY entries (pre wage-history) carried a
+// holCreditOverride?, holCreditSource?, sundayCreditOverride?, dayOff?, note? }. LEGACY entries (pre wage-history) carried a
 // single {hrs} field; every reader must fall back to it. That fallback used
 // to be inlined at five call sites (app.js ×4, export.js ×1) — this is its
 // single home now. The stored shape is frozen API: entries written years ago
@@ -34,11 +34,11 @@ export function isWorked(log){
 // Older blank zero-hour records represented days off. Keep them editable.
 export function isDayOff(log){
   return !!log && !isWorked(log) && (log.dayOff === true ||
-    (isZeroDay(log) && !log.note?.trim() && log.holCreditOverride === undefined && log.holCreditSource !== 'auto'));
+    (isZeroDay(log) && !log.sundayCreditOverride && !log.note?.trim() && log.holCreditOverride === undefined && log.holCreditSource !== 'auto'));
 }
 
 export function canSaveDay(log){
-  return isWorked(log) || log.dayOff === true || !!log.note?.trim()
+  return isWorked(log) || log.sundayCreditOverride === true || log.dayOff === true || !!log.note?.trim()
     || log.holCreditOverride !== undefined || log.holCreditSource === 'auto';
 }
 

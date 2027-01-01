@@ -20,16 +20,16 @@ import { renderNotes, calcWage as calcWageCore, calcDay as calcDayCore, classify
 import { pd, mkds, getMonday, isSun, isSat } from '../core/dates.js';
 import { entryHours, isWorked, isDayOff, hasWorkedBy, isPreservedCredit } from './log-entries.js';
 
-// An unworked Sunday uses the same automatic credit with or without a log.
-function sundayHours(env, ds, logs){
-  return weekdaysCovered(env, ds, logs ?? env.getLogs(), ds > env.todayStr()) ? 8 : 0;
+// A manual exception and automatic eligibility grant the same single credit.
+function sundayHours(env, ds, logs, manual=false){
+  return manual || weekdaysCovered(env, ds, logs ?? env.getLogs(), ds > env.todayStr()) ? 8 : 0;
 }
 
 // The calc.js engine call with the env packaged into its ctx (the adapter
 // formerly in app.js).
-export function calcWageIn(env, dateStr, regHrs, otHrs, wage, shiftOverride, holCreditOverride, logs){
+export function calcWageIn(env, dateStr, regHrs, otHrs, wage, shiftOverride, holCreditOverride, logs, sundayCreditOverride=false){
   if(isSun(dateStr) && !env.isHol(dateStr) && !regHrs && !otHrs && shiftOverride !== 'double'){
-    const eff=sundayHours(env,dateStr,logs);
+    const eff=sundayHours(env,dateStr,logs,sundayCreditOverride);
     const gross=Math.round(eff*wage);
     const segments=eff ? [{kind:'credit',creditClass:'restday',hours:eff,worked:false}] : [];
     return {gross,net:env.applyTax(gross),eff,segments,notes:renderNotes(env.tr(),segments)};
@@ -72,14 +72,14 @@ export function entryPayIn(env, ds, logs){
   const l = logs[ds];
   const { reg, ot } = entryHours(l);
   const credit = isPreservedCredit(l) && !hasWorkedBy(logs, ds) ? false : l.holCreditOverride;
-  return calcWageIn(env, ds, reg, ot, env.wageFor(ds), l.shiftOverride, credit, logs);
+  return calcWageIn(env, ds, reg, ot, env.wageFor(ds), l.shiftOverride, credit, logs, l.sundayCreditOverride);
 }
 
 // Derive Sunday from the week on each read. No synthetic log to sync or delete.
 export function plannedPayIn(env,ds,logs){
   if(ds<=env.todayStr()) return null;
   const log=logs[ds];
-  if(isWorked(log) || (log && env.isHol(ds)) || (isDayOff(log) && !isSun(ds))){
+  if(isWorked(log) || (isSun(ds) && log?.sundayCreditOverride) || (log && env.isHol(ds)) || (isDayOff(log) && !isSun(ds))){
     return entryPayIn(env,ds,logs);
   }
   if(!isSun(ds) || env.isHol(ds)) return null;
